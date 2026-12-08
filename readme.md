@@ -1,28 +1,56 @@
 # Kanana Document Notes
 
-An AI programming team project for generating detailed, topic-organized notes from documents. Model inference runs on your computer.
+Turn a document or a public article URL into Korean reading notes on your computer. Choose **General** for a topic-by-topic overview, **News** for events and figures, or **Paper** for a study's question, methods, and findings.
 
-## Run the development build on Windows
+## Install the desktop prototype on Windows
 
-Before starting the app, set `KANANA_MODEL_DIR` to a local Transformers model folder containing the weights, configuration, and tokenizer. The default Windows location is `%LOCALAPPDATA%\KananaNotes\model`. The planned installer will populate that folder.
+The current desktop prototype runs from source. You need Python 3.12 with Tk support, an internet connection for setup, and enough free disk space for the model (about 4.65 GB) and Python packages.
 
-1. Download the repository ZIP from **Code → Download ZIP** and extract it, or clone the repository.
-2. Install Python 3 with the Windows Python launcher (or install uv).
-3. Double-click **start_windows.cmd** in the extracted folder.
-4. Enter a local PDF, TXT or Markdown path, or paste an HTTP(S) article URL. Press Enter. An empty input exits the app.
+1. On this repository's **Code** menu, choose **Download ZIP** and extract the archive. Open PowerShell in the folder containing `ui.py` and `requirements.txt`.
+2. Create a virtual environment and install the application dependencies.
 
-The development launcher sets up the Python runtime and libraries. Model loading is local-only. Local documents can be processed offline after setup. Reading URLs requires network access.
+   ```powershell
+   py -3.12 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
 
-## Run with uv on other platforms
+3. Install the model once using the command below. It places the weights, tokenizer, configuration, and license in the folder the app reads at startup.
 
-From the repository directory, run `uv run --python 3.12 app.py`. Alternatively, with Python 3.11 or 3.12, run `python -m pip install -r requirements.txt` and then `python app.py`.
+### About the model
 
-## Desktop prototype
+The prototype was built with Kakao's **Kanana 1.5 2.1B Instruct**. It uses the pretrained model locally to generate notes from the extracted text. The command pins the model revision so teammates can reproduce the same setup. [Official model and Apache 2.0 license](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c)
 
-For the desktop prototype, install the dependencies with `python -m pip install -r requirements.txt`, configure the same local model directory, and run `python ui.py` with a Python installation that includes Tk. Choose a local TXT, Markdown, text PDF, DOCX, or HWPX document, or enter a static HTML article URL. Select General, News, or Paper to generate Korean notes. The desktop reader covers Word body paragraphs and HWPX section paragraphs. It skips images, does not perform OCR, and does not support binary HWP. The Windows launcher still starts the original CLI.
+```powershell
+$env:KANANA_MODEL_DIR = Join-Path $env:LOCALAPPDATA 'KananaNotes\model'
+.\.venv\Scripts\python.exe -c "import os; from huggingface_hub import snapshot_download; snapshot_download(repo_id='kakaocorp/kanana-1.5-2.1b-instruct-2505', revision='7df4bc35ccd610e451809d7106e1c3cf82bfd44c', local_dir=os.environ['KANANA_MODEL_DIR'], allow_patterns=['*.safetensors', '*.json', 'LICENSE', 'README.md'])"
+```
 
-Run `python -m unittest -v test_desktop` for offline extraction and summary workflow checks. These tests use a stand-in for model generation. To check real Korean output, run the desktop app with an installed model and compare a short summary with its source.
+If you already have the complete model, you can skip the download and set `KANANA_MODEL_DIR` to its folder before launching. The default Windows location is `%LOCALAPPDATA%\KananaNotes\model`.
 
-## Model and output
+## Open the app and summarize a source
 
-The previous prototype used Kakao's [Kanana 1.5 2.1B Instruct](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c) under Apache 2.0. The CLI splits long documents into 3,000-token sections. The desktop app uses the installed model's context limit, counts formatted input tokens, and reserves room for generated notes. Check generated facts and numbers against the source.
+From the same project folder, run:
+
+```powershell
+.\.venv\Scripts\python.exe ui.py
+```
+
+1. Click **Browse** to choose a TXT, Markdown, text-based PDF, DOCX, or HWPX file, or paste a public article URL.
+2. Select **General**, **News**, or **Paper**, then click **Summarize**.
+3. Read the Korean notes alongside the source title and any extraction warnings. Compare important names, dates, and figures with the original.
+
+After setup, local documents can be processed offline. URLs require a network connection and readable static HTML. Scanned PDFs require OCR before import. For Hangul documents, use HWPX format. The separate `start_windows.cmd` launcher opens the command-line prototype.
+
+## Planned one-click installation
+
+The planned Windows release will package the setup steps above behind **Setup.exe**. Its installer will prepare the runtime, install the pinned Kanana model, and create a **Kanana Document Notes** shortcut. After installation, users will open that shortcut whenever they want to summarize a source. Until the installer is published, use the source setup above.
+
+## Check the development setup
+
+Run the desktop workflow tests in the same virtual environment:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest -v test_desktop
+```
+
+These tests use a stand-in for generation. To check the installed model itself, open a short text file in the desktop app and compare the generated Korean notes with the original passage.
