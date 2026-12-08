@@ -4,6 +4,7 @@
 # ///
 """Run with uv run --python 3.12 app.py. Model inference runs locally."""
 
+import os
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from urllib.parse import urlsplit
@@ -13,10 +14,6 @@ import torch
 from bs4 import BeautifulSoup
 from pypdf import PdfReader
 from transformers import AutoModelForCausalLM, AutoTokenizer
-from huggingface_hub import snapshot_download
-
-MODEL = "kakaocorp/kanana-1.5-2.1b-instruct-2505"
-REVISION = "7df4bc35ccd610e451809d7106e1c3cf82bfd44c"
 
 
 def pdf_text(stream):
@@ -51,21 +48,15 @@ def read_source(source):
 
 
 def load_model():
-    """Reuse the exact local snapshot, downloading missing files on first use."""
-    options = dict(repo_id=MODEL, revision=REVISION,
-                   allow_patterns=["*.json", "*.safetensors", "LICENSE", "README.md"])
-    try:
-        directory = snapshot_download(**options, local_files_only=True)
-        if not all((Path(directory) / name).is_file() for name in
-                   ["model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json"]):
-            raise FileNotFoundError
-    except OSError:
-        print("Downloading Kanana (about 4.65 GB).", flush=True)
-        directory = snapshot_download(**options)
+    """Load weights from the installer-managed folder or a developer override."""
+    default_root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
+    directory = Path(os.environ.get("KANANA_MODEL_DIR") or default_root / "KananaNotes" / "model")
+    if not directory.is_dir():
+        raise FileNotFoundError(f"Model folder missing: {directory}. Install the model or set KANANA_MODEL_DIR.")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = torch.float16 if device == "cuda" else torch.float32
-    tokenizer = AutoTokenizer.from_pretrained(directory)
-    model = AutoModelForCausalLM.from_pretrained(directory, torch_dtype=dtype).to(device).eval()
+    tokenizer = AutoTokenizer.from_pretrained(directory, local_files_only=True)
+    model = AutoModelForCausalLM.from_pretrained(directory, local_files_only=True, torch_dtype=dtype).to(device).eval()
     return tokenizer, model
 
 
