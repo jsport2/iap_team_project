@@ -7,6 +7,10 @@ Readers own parsing and extraction warnings. Model inference belongs downstream.
 
 from dataclasses import dataclass
 from pathlib import Path
+import re
+from urllib.parse import urlsplit
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 
 @dataclass
@@ -26,6 +30,10 @@ class Document:
     blocks: list[TextBlock]
     warnings: list[str]
 
+    def __post_init__(self):
+        if not self.blocks or not any(block.text.strip() for block in self.blocks):
+            raise ValueError("No readable text was found in this source.")
+
 
 def extract_document(source: str) -> Document:
     """Route one path or URL to a reader and validate the result.
@@ -36,7 +44,19 @@ def extract_document(source: str) -> Document:
     and empty documents before loading Kanana.
     Check: a Windows path with spaces and an HTTPS article reach different readers.
     """
-    raise NotImplementedError
+    source = source.strip()
+    if urlsplit(source).scheme.lower() in {"http", "https"}:
+        return extract_web(source)
+    path = Path(source.strip('"'))
+    readers = {".pdf": extract_pdf, ".docx": extract_word, ".hwpx": extract_hwpx}
+    suffix = path.suffix.lower()
+    if suffix in readers:
+        return readers[suffix](path)
+    if suffix in {".txt", ".md"}:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+        blocks = [TextBlock(s.strip(), f"line {i}") for i, s in enumerate(lines, 1) if s.strip()]
+        return Document(path.name, str(path), blocks, [])
+    raise ValueError("Choose PDF, DOCX, HWPX, TXT, Markdown, or an article URL.")
 
 
 def extract_web(url: str) -> Document:
@@ -47,7 +67,31 @@ def extract_web(url: str) -> Document:
     paragraphs and exclude navigation. Check: a date in the article survives
     while the same fixture's footer text is absent.
     """
-    raise NotImplementedError
+    import requests
+    from bs4 import BeautifulSoup
+
+    with requests.get(url, timeout=(5, 20), stream=True) as response:
+        response.raise_for_status()
+        mime = response.headers.get("Content-Type", "").split(";")[0].lower()
+        if mime and mime not in {"text/html", "application/xhtml+xml"}:
+            raise ValueError("Provide the URL of an HTML article.")
+        data = bytearray()
+        for part in response.iter_content(65536):
+            data.extend(part)
+            if len(data) > 8 * 1024 * 1024:
+                raise ValueError("Article exceeds the 8 MiB download limit.")
+        # Respect explicit HTTP encodings and otherwise let the parser inspect the HTML.
+        encoding = response.encoding if "charset=" in response.headers.get("Content-Type", "").lower() else None
+    page = BeautifulSoup(bytes(data), "html.parser", from_encoding=encoding)
+    for tag in page.select("script, style, nav, footer, aside, noscript"):
+        tag.decompose()
+    body = page.find("article") or page.find("main") or page.body or page
+    heading = body.find("h1") or page.title
+    blocks = []
+    for i, node in enumerate(body.select("h1,h2,h3,h4,h5,h6,p"), 1):
+        if text := node.get_text(" ", strip=True):
+            blocks.append(TextBlock(text, f"paragraph {i}"))
+    return Document(heading.get_text(" ", strip=True) if heading else url, url, blocks, [])
 
 
 def extract_pdf(path: Path) -> Document:
@@ -57,7 +101,23 @@ def extract_pdf(path: Path) -> Document:
     or entirely textless inputs. Check: a scanned page between two readable
     pages produces blocks labeled 'page 1' and 'page 3' and a page 2 warning.
     """
-    raise NotImplementedError
+    from pypdf import PdfReader
+
+    blocks, warnings = [], []
+    with path.open("rb") as stream:
+        reader = PdfReader(stream)
+        if reader.is_encrypted:
+            raise ValueError("Encrypted PDFs are not supported.")
+        for number, page in enumerate(reader.pages, 1):
+            location = f"page {number}"
+            text = (page.extract_text() or "").strip()
+            if text:
+                blocks.append(TextBlock(text, location))
+            else:
+                warnings.append(f"No readable text on {location}.")
+    if not blocks:
+        raise ValueError("No readable PDF text. Scanned PDFs are not supported.")
+    return Document(path.name, str(path), blocks, warnings)
 
 
 def extract_word(path: Path) -> Document:
@@ -67,7 +127,11 @@ def extract_word(path: Path) -> Document:
     numbers. Document table and image limitations. Check a fixture containing
     a heading, an empty paragraph and a final numerical result.
     """
-    raise NotImplementedError
+    from docx import Document as WordDocument
+
+    blocks = [TextBlock(p.text.strip(), f"paragraph {i}")
+              for i, p in enumerate(WordDocument(path).paragraphs, 1) if p.text.strip()]
+    return Document(path.name, str(path), blocks, [])
 
 
 def extract_hwpx(path: Path) -> Document:
@@ -78,4 +142,19 @@ def extract_hwpx(path: Path) -> Document:
     Check with Korean text split across two styled runs. Binary .hwp needs
     a separate validated parser before the app can advertise support.
     """
-    raise NotImplementedError
+    blocks = []
+    with ZipFile(path) as archive:
+        sections = []
+        for name in archive.namelist():
+            match = re.fullmatch(r"Contents/section(\d+)\.xml", name, re.I)
+            if match:
+                sections.append((int(match[1]), name))
+        for section, name in sorted(sections):
+            with archive.open(name) as stream:
+                root = ET.parse(stream).getroot()
+            for i, paragraph in enumerate(root.iterfind(".//{*}p"), 1):
+                runs = paragraph.findall("./{*}run/{*}t")
+                text = "".join("".join(run.itertext()) for run in runs).strip()
+                if text:
+                    blocks.append(TextBlock(text, f"section {section}, paragraph {i}"))
+    return Document(path.name, str(path), blocks, [])

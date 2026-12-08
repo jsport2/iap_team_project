@@ -17,6 +17,12 @@ The development launcher sets up the Python runtime and libraries. Model loading
 
 From the repository directory, run `uv run --python 3.12 app.py`. Alternatively, with Python 3.11 or 3.12, run `python -m pip install -r requirements.txt` and then `python app.py`.
 
+## Desktop prototype
+
+For the desktop prototype, install the dependencies with `python -m pip install -r requirements.txt`, configure the same local model directory, and run `python ui.py` with a Python installation that includes Tk. Choose a local TXT, Markdown, text PDF, DOCX, or HWPX document, or enter a static HTML article URL. Select General, News, or Paper to generate Korean notes. The desktop reader covers Word body paragraphs and HWPX section paragraphs. It skips images, does not perform OCR, and does not support binary HWP. The Windows launcher still starts the original CLI.
+
+Run `python -m unittest -v test_desktop` for offline extraction and summary workflow checks. These tests use a stand-in for model generation. To check real Korean output, run the desktop app with an installed model and compare a short summary with its source.
+
 ## Model and output
 
-The previous prototype used Kakao's [Kanana 1.5 2.1B Instruct](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c) under Apache 2.0. The app splits long documents into 3,000-token sections and generates notes for each section in source order. Check generated facts and numbers against the source. Scanned PDFs need OCR before import. Web extraction supports publicly accessible static text.
+The previous prototype used Kakao's [Kanana 1.5 2.1B Instruct](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c) under Apache 2.0. The CLI splits long documents into 3,000-token sections. The desktop app uses the installed model's context limit, counts formatted input tokens, and reserves room for generated notes. Check generated facts and numbers against the source.
