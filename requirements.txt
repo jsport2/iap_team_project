@@ -1,0 +1,5 @@
+torch==2.6.0
+transformers==4.51.3
+pypdf==5.9.0
+beautifulsoup4==4.13.4
+requests==2.32.5
