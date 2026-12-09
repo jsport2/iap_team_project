@@ -1,6 +1,18 @@
 # Kanana Document Notes
 
-Turn a document or a public article URL into Korean reading notes on your computer. Choose **General** for a topic-by-topic overview, **News** for events and figures, or **Paper** for a study's question, methods, and findings.
+Generate reading notes from a document or public article URL on your computer. The app requests Korean output, though the model can respond in the source language. Choose **General** for a topic-by-topic overview, **News** for events and figures, or **Paper** for a study's question, methods, and findings.
+
+[Install on Windows](#install-the-desktop-prototype-on-windows) · [Try the demo](#try-the-demo) · [How it works](#how-it-works) · [Run tests](#check-the-development-setup)
+
+## Choose a reading style
+
+The style controls what the model looks for, independently of the file format. For example, you can use **news** for a PDF announcement or **paper** for an online research article.
+
+| Style | What to look for in the Korean notes |
+| --- | --- |
+| General | Main topics and the facts that support each one |
+| News | What happened, who was involved, dates and figures |
+| Paper | Research question, methods, findings and any limitations the authors state |
 
 ## Install the desktop prototype on Windows
 
@@ -14,7 +26,7 @@ The current desktop prototype runs from source. You need Python 3.12 with Tk sup
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
-3. Install the model once using the command below. It places the weights, tokenizer, configuration, and license in the folder the app reads at startup.
+3. Install the model once using the command below. It places the weights, tokenizer, configuration, and license in the folder the app reads when processing your first document.
 
 ### About the model
 
@@ -41,6 +53,65 @@ From the same project folder, run:
 
 After setup, local documents can be processed offline. URLs require a network connection and readable static HTML. Scanned PDFs require OCR before import. For Hangul documents, use HWPX format. The separate `start_windows.cmd` launcher opens the command-line prototype.
 
+## Try the demo
+
+Save the following fictional announcement as a UTF-8 file named `demo.txt`. Choose **Browse**, select the file, set **Style** to **news**, and click **Summarize**.
+
+> On December 10, the campus library will extend its closing time from 8 p.m. to 10 p.m. for final exams. The new hours apply only to the second-floor reading room.
+
+Check whether the notes preserve December 10, the change from 8 p.m. to 10 p.m., and the second-floor restriction. A summary that extends the hours for the entire library changes the meaning.
+
+### Observed output and limitations
+
+In one CPU run, the model returned this English text despite the Korean instruction.
+
+> Event: Campus Library Extension Hours  
+> Participants: Students, Library Staff  
+> Dates: December 10  
+> Details: The second-floor reading room at the campus library will open one hour later, from 8 p.m. to 10 p.m., to accommodate final exams.
+
+The model kept the date, location and clock times but confused opening with closing and described a two-hour extension as one hour. It also inferred participants. Compare the action and the change in quantity with the source before using generated notes.
+
+This run took 41.7 seconds on Windows with Python 3.12.11 and an AMD Ryzen 9 8945HS CPU. Timing covers one call to `ui.process_request` with an empty model cache, including loading and generation. The weights were already on disk.
+
+A second run used a Korean version of the notice that explicitly stated that other floors kept their regular hours. The model answered in Korean and preserved December 10, the second-floor location, the change from 8 p.m. to 10 p.m. and the exception for other floors. This separate cold run took 45.4 seconds. These two examples illustrate individual outcomes and do not establish an accuracy rate.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[File or article URL] --> B[Extract ordered text blocks]
+    B --> C[Count tokens with the chat template]
+    C --> D{Fits with room for output?}
+    D -->|Yes| E[Generate Korean notes]
+    D -->|No| F[Split into passages and generate section notes]
+    F --> G[Combine notes in groups that fit]
+    E --> H[Display title, warnings and notes]
+    G --> H
+```
+
+The desktop app loads the tokenizer and weights once per session. It uses CUDA when available and otherwise runs on the CPU. The tokenizer counts the style instructions and source text together. Each generation reserves up to 384 new tokens. Sampling is disabled, and the decoder returns only the newly generated tokens. If another merge pass cannot reduce the number of sections, the app displays the remaining notes in order.
+
+## Project structure
+
+| File | Responsibility |
+| --- | --- |
+| [ui.py](ui.py) | Desktop entry point, input validation, background processing and results |
+| [text_extraction.py](text_extraction.py) | File and web readers, ordered text blocks and source locations |
+| [text_processing.py](text_processing.py) | Local model loading, style prompts, token budgets, generation and merging |
+| [requirements.txt](requirements.txt) | Python package versions |
+| [test_desktop.py](test_desktop.py) | Reader and processing tests with local fixtures |
+| [app.py](app.py) and [start_windows.cmd](start_windows.cmd) | Earlier command-line prototype and Windows launcher |
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Model folder missing | Confirm that the folder contains the weights and configuration files directly. If using a custom path, set `KANANA_MODEL_DIR` in the same PowerShell window before launching. |
+| Chat template error | Check that `tokenizer_config.json` is present alongside `tokenizer.json`. Rerun the pinned download above to restore missing files, then restart the app. |
+| Empty article or unreadable pages | Use a static HTML article under 8 MiB or a PDF with selectable text. Review page warnings before relying on the result. |
+| Missing table or chart details | The Word and HWPX readers focus on body paragraphs. Images and charts require manual review. |
+
 ## Planned one-click installation
 
 The planned Windows release will package the setup steps above behind **Setup.exe**. Its installer will prepare the runtime, install the pinned Kanana model, and create a **Kanana Document Notes** shortcut. After installation, users will open that shortcut whenever they want to summarize a source. Until the installer is published, use the source setup above.
@@ -53,4 +124,11 @@ Run the desktop workflow tests in the same virtual environment:
 .\.venv\Scripts\python.exe -m unittest -v test_desktop
 ```
 
-These tests use a stand-in for generation. To check the installed model itself, open a short text file in the desktop app and compare the generated Korean notes with the original passage.
+All eight tests passed on Windows with Python 3.12.11 during the December 9, 2026 check. These tests use a stand-in for generation. To check the installed model itself, open a short text file in the desktop app and compare the generated Korean notes with the original passage.
+
+## Contributors
+
+The [commit history](https://github.com/jsport2/iap_team_project/commits/main/) records the work behind the desktop prototype.
+
+- [jsport2](https://github.com/jsport2) implemented desktop document extraction and local summarization.
+- [mintleaf0831](https://github.com/mintleaf0831) contributed the CLI prototype, module interfaces, environment setup and documentation.
