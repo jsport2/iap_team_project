@@ -140,7 +140,7 @@ Run the desktop workflow tests in the same virtual environment:
 .\.venv\Scripts\python.exe -m unittest -v test_desktop
 ```
 
-All eight automated workflow tests passed on Windows with Python 3.12.11 during the December 9, 2026 check. They cover readers, scanned-PDF rejection, chunk budgeting, model reuse, generated-token decoding, warnings, and result display. Generation is replaced with a stand-in in the automated tests, so this is not an accuracy benchmark for Kanana. To check the installed model itself, open a short source in the desktop app and compare names, dates, quantities, actions, and exceptions with the original.
+The suite contains eight automated workflow tests covering readers, scanned-PDF rejection, chunk budgeting, model reuse, generated-token decoding, extraction warnings, and result display. Generation is replaced with a stand-in in the automated tests, so this is not an accuracy benchmark for Kanana. Run the command above after changes, then check the installed model separately with a short source and compare names, dates, quantities, actions, and exceptions with the original.
 
 ## Contributors
 
