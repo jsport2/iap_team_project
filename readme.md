@@ -2,7 +2,7 @@
 
 Generate reading notes from a document or public article URL on your computer. The app requests Korean output, though the model can respond in the source language. Choose **General** for a topic-by-topic overview, **News** for events and figures, or **Paper** for a study's question, methods, and findings.
 
-[Install on Windows](#install-the-desktop-prototype-on-windows) · [Try the demo](#try-the-demo) · [How it works](#how-it-works) · [Run tests](#check-the-development-setup)
+[Install on Windows](#install-on-windows) · [Try the demo](#try-the-demo) · [How it works](#how-it-works) · [Run tests](#check-the-development-setup)
 
 ## Choose a reading style
 
@@ -14,40 +14,33 @@ The style controls what the model looks for, independently of the file format. F
 | News | What happened, who was involved, dates and figures |
 | Paper | Research question, methods, findings and any limitations the authors state |
 
-## Install the desktop prototype on Windows
+## Install on Windows
 
-The current desktop prototype runs from source. You need Python 3.12 with Tk support, an internet connection for setup, and enough free disk space for the model (about 4.65 GB) and Python packages.
+For normal Windows users, use the release installer instead of the source ZIP:
 
-1. On this repository's **Code** menu, choose **Download ZIP** and extract the archive. Open PowerShell in the folder containing `ui.py` and `requirements.txt`.
-2. Create a virtual environment and install the application dependencies.
+1. Download **KananaDocumentNotes-Setup.exe** from the repository's GitHub Releases page.
+2. Run the installer. Python is bundled with the application, so a separate Python installation or virtual environment is not required.
+3. Launch **Kanana Document Notes** from the Start menu or optional desktop shortcut.
+4. On the first launch, the app checks `%LOCALAPPDATA%\KananaNotes\model`. If the pinned Kanana model is missing, it downloads the required model files automatically (about 4.65 GB). Keep the app open and connected to the internet until setup finishes.
+5. After the first model download, local documents can be summarized offline. Article URLs still require internet access.
 
-   ```powershell
-   py -3.12 -m venv .venv
-   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-   ```
+The automatic download uses Kakao's **Kanana 1.5 2.1B Instruct** at revision `7df4bc35ccd610e451809d7106e1c3cf82bfd44c`. [Official model and Apache 2.0 license](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c)
 
-3. Install the model once using the command below. It places the weights, tokenizer, configuration, and license in the folder the app reads when processing your first document.
+If model setup fails because the connection was interrupted, relaunch the app and choose **Retry model setup**. Existing complete model files are reused.
 
-### About the model
+### Run from source for development
 
-The prototype was built with Kakao's **Kanana 1.5 2.1B Instruct**. It uses the pretrained model locally to generate notes from the extracted text. The command pins the model revision so teammates can reproduce the same setup. [Official model and Apache 2.0 license](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c)
-
-```powershell
-$env:KANANA_MODEL_DIR = Join-Path $env:LOCALAPPDATA 'KananaNotes\model'
-.\.venv\Scripts\python.exe -c "import os; from huggingface_hub import snapshot_download; snapshot_download(repo_id='kakaocorp/kanana-1.5-2.1b-instruct-2505', revision='7df4bc35ccd610e451809d7106e1c3cf82bfd44c', local_dir=os.environ['KANANA_MODEL_DIR'], allow_patterns=['*.safetensors', '*.json', 'LICENSE', 'README.md'])"
-```
-
-If you already have the complete model, you can skip the download and set `KANANA_MODEL_DIR` to its folder before launching. The default Windows location is `%LOCALAPPDATA%\KananaNotes\model`.
-
-## Open the app and summarize a source
-
-From the same project folder, either run the GUI directly:
+Developers can still run the project from source:
 
 ```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe ui.py
 ```
 
-Double-click [start_windows.cmd](start_windows.cmd) to open the same GUI. It reuses an existing desktop environment if present and otherwise runs uv with the pinned requirements. [start_desktop.cmd](start_desktop.cmd) uses an already prepared environment without installing anything.
+`start_windows.cmd` remains available for source checkouts.
+
+## Open the app and summarize a source
 
 1. Click **Browse** to choose a TXT, Markdown, text-based PDF, DOCX, or HWPX file, or paste a public article URL.
 2. Select **General**, **News**, or **Paper**, then click **Summarize**.
@@ -66,7 +59,7 @@ Current limitations are explicit:
 - HWPX extraction reads paragraph text from section XML. Embedded images and charts are not summarized; detected embedded binary content produces a warning.
 - Binary `.hwp` files are not supported.
 - The model is instructed to answer in Korean, but the pretrained model may still answer in another language or introduce factual mistakes. Important names, dates, quantities, and actions should be checked against the source.
-- `Setup.exe` is still planned work. The current Windows launcher runs the source-based desktop GUI.
+- The Windows installer packages the Python runtime and application dependencies. The Kanana model is intentionally downloaded on first launch instead of being embedded in the installer, because the model is about 4.65 GB.
 
 ## Try the demo
 
@@ -130,9 +123,15 @@ The desktop app loads the tokenizer and weights once per session. It uses CUDA w
 | [ui.py](ui.py) | Desktop entry point, input validation, background processing and results |
 | [text_extraction.py](text_extraction.py) | File and web readers, ordered text blocks and source locations |
 | [text_processing.py](text_processing.py) | Local model loading, style prompts, token budgets, generation and merging |
-| [requirements.txt](requirements.txt) | Python package versions |
+| [model_setup.py](model_setup.py) | First-run model detection and pinned model download |
+| [requirements.txt](requirements.txt) | Runtime Python package versions |
+| [requirements-build.txt](requirements-build.txt) | Windows packaging dependencies |
+| [build/kanana_notes.spec](build/kanana_notes.spec) | PyInstaller desktop executable definition |
+| [build/installer.iss](build/installer.iss) | Inno Setup definition for Setup.exe |
+| [.github/workflows/windows-installer.yml](.github/workflows/windows-installer.yml) | Windows tests, executable packaging and installer artifact/release build |
 | [test_desktop.py](test_desktop.py) | Reader and processing tests with local fixtures |
-| [start_windows.cmd](start_windows.cmd) | Windows helper that launches the Tk desktop GUI with the pinned requirements |
+| [test_model_setup.py](test_model_setup.py) | Offline checks for first-run model installation logic |
+| [start_windows.cmd](start_windows.cmd) | Source-checkout Windows helper |
 | [app.py](app.py) | Earlier command-line prototype retained for reference |
 
 ## Troubleshooting
@@ -144,16 +143,20 @@ The desktop app loads the tokenizer and weights once per session. It uses CUDA w
 | Empty article or unreadable pages | Use a static HTML article under 8 MiB or a PDF with selectable text. Review page warnings before relying on the result. |
 | Missing table, image or chart details | Top-level DOCX tables are read in order. Check the warnings for skipped nested tables and drawings in Word documents, or embedded content in HWPX. Inspect these items in the original. |
 
-## Planned one-click installation
+## Build the Windows installer
 
-The planned Windows release will package the setup steps above behind **Setup.exe**. Its installer will prepare the runtime, install the pinned Kanana model, and create a **Kanana Document Notes** shortcut. After installation, users will open that shortcut whenever they want to summarize a source. Until the installer is published, use the source setup above.
+The `Windows installer` GitHub Actions workflow runs the offline tests on `windows-latest`, packages the Tk application with PyInstaller, compiles `KananaDocumentNotes-Setup.exe` with Inno Setup, and uploads the installer as a workflow artifact.
+
+Run the workflow manually from **Actions → Windows installer → Run workflow** to make a test installer. Pushing a tag such as `v1.0.0` builds the same installer and attaches it to a GitHub Release.
+
+The model is not embedded in Setup.exe. It is downloaded to the user's writable local application-data folder on first launch.
 
 ## Check the development setup
 
 Run the desktop workflow tests in the same virtual environment:
 
 ```powershell
-.\.venv\Scripts\python.exe -m unittest -v test_desktop
+.\.venv\Scripts\python.exe -m unittest -v test_desktop test_model_setup
 ```
 
 These offline tests cover format parsing, document order, token budgets, and the UI request workflow. Model generation is simulated. To exercise the real Tk controls and installed weights, run the optional test below with the same model directory configured as for the desktop app. The test opens a hidden window and submits an English text file, a Korean HTML article served on loopback, and a short English DOCX paper with a results table. It prints the three summaries for factual review.
