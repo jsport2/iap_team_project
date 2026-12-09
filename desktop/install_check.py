@@ -24,7 +24,12 @@ def run(report_file):
         with TemporaryDirectory() as temporary:
             source = Path(temporary) / "notice.txt"
             source.write_text("Only the second-floor reading room closes at 10 p.m.", encoding="utf-8")
-            doc, notes = process_request(str(source), "news", model_dir, {})
+            cache = {}
+            doc, notes = process_request(str(source), "news", model_dir, cache)
+            import torch
+            model_device = cache[model_dir][1].device
+            report.update(device=model_device.type, cuda_build=torch.version.cuda,
+                          gpu_name=torch.cuda.get_device_name(model_device) if model_device.type == "cuda" else None)
         if not notes.strip() or not doc.blocks:
             raise RuntimeError("Installed inference returned no text.")
         report.update(ok=True, title=root.title(), summary=notes)

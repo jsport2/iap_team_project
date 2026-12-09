@@ -15,23 +15,52 @@ from llm.prompts import SummaryStyle, build_messages
 from preprocessing.chunking import chunk_blocks
 
 
+def usable_gpu(torch, device):
+    """Exercise FP16 compute as well as driver discovery."""
+    try:
+        x = torch.ones((2, 2), dtype=torch.float16, device=device)
+        return (x @ x)[0, 0].item() == 2
+    except (RuntimeError, NotImplementedError, AssertionError, OSError):
+        return False
+
+
+def device_label(torch, device):
+    device = str(device)
+    if device.startswith("cuda"):
+        return "CUDA  /  " + torch.cuda.get_device_name(torch.device(device))
+    if device.startswith("mps"):
+        return "Metal  /  Apple GPU"
+    return "CPU  /  Local inference"
+
+
 def select_device(torch, preference=None):
     """Choose a visible GPU automatically or validate an explicit override."""
     value = (preference or os.environ.get("KANANA_DEVICE", "auto")).lower().strip()
     if value == "cpu":
         return "cpu"
     if value == "auto":
-        return "cuda" if torch.cuda.is_available() else "cpu"
+        if torch.cuda.is_available():
+            for index in range(torch.cuda.device_count()):
+                device = "cuda" if index == 0 else f"cuda:{index}"
+                if usable_gpu(torch, device):
+                    return device
+        if torch.backends.mps.is_available() and usable_gpu(torch, "mps"):
+            return "mps"
+        return "cpu"
+    if value == "mps":
+        if not torch.backends.mps.is_available() or not usable_gpu(torch, "mps"):
+            raise RuntimeError("Metal GPU acceleration is unavailable.")
+        return value
     if value == "cuda" or (value.startswith("cuda:") and value[5:].isdigit()):
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable. Check the driver and PyTorch build or set KANANA_DEVICE=cpu.")
         if ":" in value and int(value[5:]) >= torch.cuda.device_count():
             raise ValueError("Requested CUDA device is not visible.")
         return value
-    raise ValueError("KANANA_DEVICE must be auto, cpu, cuda or cuda:N.")
+    raise ValueError("KANANA_DEVICE must be auto, cpu, mps, cuda or cuda:N.")
 
 
-def load_local_model(model_directory: Path) -> tuple[Any, Any]:
+def load_local_model(model_directory: Path, preference=None) -> tuple[Any, Any]:
     """Return (tokenizer, model) loaded from the same installed directory.
 
     Use Transformers' AutoTokenizer and AutoModelForCausalLM with
@@ -43,8 +72,8 @@ def load_local_model(model_directory: Path) -> tuple[Any, Any]:
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    device = select_device(torch)
-    dtype = torch.float16 if device.startswith("cuda") else torch.float32
+    device = select_device(torch, preference)
+    dtype = torch.float32 if device == "cpu" else torch.float16
     tokenizer = AutoTokenizer.from_pretrained(model_directory, local_files_only=True)
     model = AutoModelForCausalLM.from_pretrained(model_directory, local_files_only=True, torch_dtype=dtype)
     return tokenizer, model.to(device).eval()
@@ -84,7 +113,7 @@ def summarize_document(document: Document, style: SummaryStyle,
     """
     limit = int(model.config.max_position_embeddings)
     # Limit attention memory on consumer GPUs while still covering every block.
-    if getattr(getattr(model, "device", None), "type", None) == "cuda":
+    if getattr(getattr(model, "device", None), "type", None) in {"cuda", "mps"}:
         limit = min(limit, 4096)
     budget = min(384, max(1, limit // 5))
     def generate(passage):

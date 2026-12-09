@@ -8,6 +8,8 @@ a window, load a model or start installation during tests.
 
 from pathlib import Path
 import re
+import os
+import gc
 from queue import Empty, Queue
 from time import monotonic
 from desktop.theme import PAPER, INK, MUTED, WHITE, configure, enable_dpi_awareness
@@ -51,10 +53,24 @@ def process_request(source: str, style: SummaryStyle,
     if on_progress:
         on_progress("Reading source...")
     document = extract_document(source)
-    if model_directory not in model_cache:
-        if on_progress:
-            on_progress("Loading local Kanana model...")
-        model_cache[model_directory] = load_local_model(model_directory)
+    try:
+        if model_directory not in model_cache:
+            if on_progress:
+                on_progress("Loading local Kanana model...")
+            model_cache[model_directory] = load_local_model(model_directory)
+        notes = summarize_document(document, style, *model_cache[model_directory], on_progress=on_progress)
+        return document, notes
+    except (RuntimeError, NotImplementedError) as error:
+        message = str(error).lower()
+        if (os.getenv("KANANA_DEVICE", "auto").strip().lower() != "auto" or
+                not any(word in message for word in ("cuda", "cublas", "cudnn", "mps", "metal"))):
+            raise
+    # Leave the exception scope before disposing of GPU tensors and retrying.
+    model_cache.pop(model_directory, None)
+    gc.collect()
+    if on_progress:
+        on_progress("GPU unavailable for this document. Retrying on CPU...")
+    model_cache[model_directory] = load_local_model(model_directory, preference="cpu")
     notes = summarize_document(document, style, *model_cache[model_directory], on_progress=on_progress)
     return document, notes
 
@@ -200,10 +216,9 @@ def build_window(root):
     def device_worker():
         try:
             import torch
-            from llm.summarizer import select_device
+            from llm.summarizer import select_device, device_label as format_device
             device = select_device(torch)
-            name = ("CUDA  /  " + torch.cuda.get_device_name(torch.device(device))
-                    if device.startswith("cuda") else "CPU  /  Local inference")
+            name = format_device(torch, device)
             results.put(("device", name))
         except Exception as error:
             results.put(("device", str(error)))
@@ -233,6 +248,9 @@ def build_window(root):
         try:
             result = process_request(source, choice, model_dir, cache,
                                      on_progress=lambda message: results.put(("progress", message)))
+            import torch
+            from llm.summarizer import device_label as format_device
+            results.put(("active_device", format_device(torch, cache[model_dir][1].device)))
             results.put(("done", result))
         except Exception as error:
             results.put(("error", str(error) or type(error).__name__))
@@ -246,8 +264,9 @@ def build_window(root):
         except Empty:
             root.after(100, poll)
             return
-        if kind == "device":
-            device_label.set(value)
+        if kind in {"device", "active_device"}:
+            if kind == "active_device" or device_label.get() == "Local inference":
+                device_label.set(value)
             root.after(50, poll)
             return
         if kind in {"progress", "setup_progress"}:

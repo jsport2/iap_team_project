@@ -21,3 +21,4 @@ dist/
 release/
 # Installer sources live under build/. Ignore only generated build directories.
 build/kanana_notes/
+build/runtime-files.iss

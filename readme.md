@@ -6,16 +6,16 @@ A desktop reader for Korean summaries of files and public articles. Choose **Gen
 
 ## Download and install
 
-Download one file for your computer from [GitHub Releases](https://github.com/jsport2/iap_team_project/releases/latest). Both installers include Python and the CPU inference runtime.
+Download one file for your computer from [GitHub Releases](https://github.com/jsport2/iap_team_project/releases/latest). Both installers include Python. Windows Setup automatically downloads and verifies its additional runtime files during installation. Download only the EXE yourself and keep the computer online during setup. Allow about 12 GB free for the runtime, model and temporary downloads.
 
 | Computer | Installer | After downloading |
 |---|---|---|
-| Windows 10/11, 64-bit x86 | [Windows Setup.exe](https://github.com/jsport2/iap_team_project/releases/download/v1.0.0/KananaDocumentNotes-Setup.exe) | Double-click, finish Setup, then open **Kanana Document Notes** from Start. A desktop shortcut is optional. |
-| Apple Silicon Mac, macOS 15+ | [macOS arm64.pkg](https://github.com/jsport2/iap_team_project/releases/download/v1.0.0/KananaDocumentNotes-macOS-arm64.pkg) | Double-click, follow Installer and open **Kanana Document Notes** from Applications. The installer may ask for administrator approval. |
+| Windows 10/11, 64-bit x86 | [Windows Setup.exe](https://github.com/jsport2/iap_team_project/releases/download/v1.1.0/KananaDocumentNotes-Setup.exe) | Double-click, finish Setup, then open **Kanana Document Notes** from Start. A desktop shortcut is optional. |
+| Apple Silicon Mac, macOS 15+ | [macOS arm64.pkg](https://github.com/jsport2/iap_team_project/releases/download/v1.1.0/KananaDocumentNotes-macOS-arm64.pkg) | Double-click, follow Installer and open **Kanana Document Notes** from Applications. The installer may ask for administrator approval. |
 
 **First launch:** Keep the app online for the one-time Kanana model download (about 4.65 GB, in addition to the installed runtime). The model is stored in `%LOCALAPPDATA%\KananaNotes\model` on Windows or `~/Library/Application Support/KananaNotes/model` on macOS. A complete existing model can be selected with `KANANA_MODEL_DIR`. Local files can then be summarized offline. Web articles still need internet access.
 
-These installers do not carry a commercial publisher signature or Apple notarization. Windows SmartScreen or macOS Gatekeeper may show a warning, and managed computers may require IT approval. Verify the download against the [published SHA-256 hashes](https://github.com/jsport2/iap_team_project/releases/download/v1.0.0/SHA256SUMS.txt). The Mac package targets M-series Macs only. For NVIDIA acceleration on Windows, use the separate CUDA source environment below.
+These installers do not carry a commercial publisher signature or Apple notarization. Windows SmartScreen or macOS Gatekeeper may show a warning, and managed computers may require IT approval. Verify the download against the [published SHA-256 hashes](https://github.com/jsport2/iap_team_project/releases/download/v1.1.0/SHA256SUMS.txt). The Mac package targets M-series Macs only. The Windows installer automatically uses a compatible NVIDIA GPU via CUDA 12.4. Keep your NVIDIA driver up to date. Apple Silicon uses Metal (MPS) when available. If no compatible GPU can run the model, the app uses CPU. The top-right indicator shows the compute device. Existing model files in the default location are reused when upgrading.
 
 ## Run a Windows source checkout
 
@@ -34,7 +34,7 @@ py -3.12 -m tools.setup_cuda --build cu124
 
 On Linux, run `python3.12 -m tools.setup_cuda --build cu124`, then `.venv-cuda/bin/python ui.py`. Choose a [PyTorch 2.6-supported build](https://pytorch.org/get-started/previous-versions/) matching your driver and GPU architecture. The helper supports cu118, cu124 and cu126. Hardware that requires a newer PyTorch release needs a separately tested dependency update.
 
-The default `KANANA_DEVICE=auto` uses the first visible CUDA device when PyTorch reports CUDA availability and otherwise selects CPU. Set `KANANA_DEVICE=cpu` to force CPU, or use `cuda` or `cuda:1` to require a specific GPU. Explicit CUDA requests report an error when unavailable. The header identifies the selected device. CUDA inference uses FP16 and at most 4,096 tokens per formatted section, including output space. Longer sources are processed in multiple sections.
+The default `KANANA_DEVICE=auto` probes visible CUDA devices, then Metal, then CPU. Set `KANANA_DEVICE=mps` to explicitly request Metal. Set `KANANA_DEVICE=cpu` to force CPU, or use `cuda` or `cuda:1` to require a specific GPU. Explicit CUDA requests report an error when unavailable. The header identifies the selected device. CUDA inference uses FP16 and at most 4,096 tokens per formatted section, including output space. Longer sources are processed in multiple sections.
 
 For a CPU-only source setup, create a Python 3.12 virtual environment, install `requirements.txt`, and run `python ui.py` in that environment.
 

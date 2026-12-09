@@ -1,5 +1,5 @@
 #define MyAppName "Kanana Document Notes"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "IAP Team Project"
 #define MyAppExeName "KananaDocumentNotes.exe"
 
@@ -15,7 +15,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\release
 OutputBaseFilename=KananaDocumentNotes-Setup
-Compression=lzma2
+ArchiveExtraction=full
+Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=..\desktop\assets\kanana-notes.ico
@@ -24,6 +25,14 @@ SetupLogging=yes
 
 [Files]
 Source: "..\dist\KananaDocumentNotes\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+#include "runtime-files.iss"
+
+[Code]
+function LocalPart(Name: String): Boolean;
+begin
+  Result := FileExists(ExpandConstant('{src}\') + Name);
+end;
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked

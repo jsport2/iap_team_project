@@ -34,7 +34,7 @@ def main():
         model = root / "model"
         make_fixture(model)
         report = root / "install-report.json"
-        env = {**os.environ, "KANANA_MODEL_DIR": str(model), "KANANA_DEVICE": "cpu",
+        env = {**os.environ, "KANANA_MODEL_DIR": str(model), "KANANA_DEVICE": "auto",
                "HF_HUB_OFFLINE": "1", "OMP_NUM_THREADS": "1"}
         for key in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV"):
             env.pop(key, None)
@@ -42,6 +42,13 @@ def main():
         data = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
         if proc.returncode or not data.get("ok") or not data.get("frozen") or "verified" not in data.get("summary", ""):
             raise RuntimeError(f"Installed app failed: exit {proc.returncode}, report {data}")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from llm.summarizer import select_device
+        import torch
+        device = select_device(torch, "auto").split(":")[0]
+        if data["device"] != device or (sys.platform == "win32" and data["cuda_build"] != "12.4"):
+            raise RuntimeError(f"Unexpected installed runtime: {data}")
+        print("Verified device:", device, "CUDA build:", data["cuda_build"])
         print("Installed Tk window, reader, tokenizer and PyTorch/Llama generation passed:", data["title"])
 
 

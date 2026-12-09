@@ -35,6 +35,9 @@ jobs:
             "$(brew --prefix python@3.12)/bin/python3.12" -m venv "$RUNNER_TEMP/kanana-py"
             echo "$RUNNER_TEMP/kanana-py/bin" >> "$GITHUB_PATH"
           fi
+      - name: Install CUDA-enabled PyTorch on Windows
+        if: runner.os == 'Windows'
+        run: python -m pip install --no-cache-dir torch==2.6.0+cu124 --index-url https://download.pytorch.org/whl/cu124
       - name: Install build dependencies
         run: python -m pip install -r build/requirements.txt
       - name: Run offline tests
@@ -48,6 +51,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path -LiteralPath $compiler)) { choco install innosetup --no-progress -y }
+          python build/prepare_cuda_assets.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $compiler build\installer.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $target = Join-Path $env:RUNNER_TEMP 'Kanana Installed App'
@@ -66,7 +71,7 @@ jobs:
           ditto "dist/$app" "$RUNNER_TEMP/pkg-root/$app"
           pkgbuild --analyze --root "$RUNNER_TEMP/pkg-root" "$RUNNER_TEMP/components.plist"
           /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$RUNNER_TEMP/components.plist"
-          pkgbuild --root "$RUNNER_TEMP/pkg-root" --component-plist "$RUNNER_TEMP/components.plist" --install-location /Applications --version 1.0.0 --identifier org.kentech.iap.kanananotes.pkg "$pkg"
+          pkgbuild --root "$RUNNER_TEMP/pkg-root" --component-plist "$RUNNER_TEMP/components.plist" --install-location /Applications --version 1.1.0 --identifier org.kentech.iap.kanananotes.pkg "$pkg"
           sudo installer -pkg "$pkg" -target /
           app_path="/Applications/$app"
           test -d "$app_path"
@@ -82,7 +87,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.0.0 ')))
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.1.0 ')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -98,8 +103,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          tag=v1.0.0
+          tag=v1.1.0
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then test "${GITHUB_REF#refs/tags/}" = "$tag"; fi
           cd release
-          sha256sum KananaDocumentNotes-Setup.exe KananaDocumentNotes-macOS-arm64.pkg > SHA256SUMS.txt
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Kanana Document Notes 1.0.0" --notes-file ../docs/release-notes.md KananaDocumentNotes-Setup.exe KananaDocumentNotes-macOS-arm64.pkg SHA256SUMS.txt
+          sha256sum KananaDocumentNotes-Setup.exe KananaDocumentNotes-macOS-arm64.pkg Windows-runtime-*.zip > SHA256SUMS.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Kanana Document Notes 1.1.0" --notes-file ../docs/release-notes.md KananaDocumentNotes-Setup.exe KananaDocumentNotes-macOS-arm64.pkg Windows-runtime-*.zip SHA256SUMS.txt
