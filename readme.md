@@ -41,17 +41,32 @@ If you already have the complete model, you can skip the download and set `KANAN
 
 ## Open the app and summarize a source
 
-From the same project folder, run:
+From the same project folder, either run the GUI directly:
 
 ```powershell
 .\.venv\Scripts\python.exe ui.py
 ```
 
+or double-click `start_windows.cmd`. The Windows launcher now starts the same Tk desktop GUI and resolves the pinned packages from `requirements.txt`.
+
 1. Click **Browse** to choose a TXT, Markdown, text-based PDF, DOCX, or HWPX file, or paste a public article URL.
 2. Select **General**, **News**, or **Paper**, then click **Summarize**.
 3. Read the Korean notes alongside the source title and any extraction warnings. Compare important names, dates, and figures with the original.
 
-After setup, local documents can be processed offline. URLs require a network connection and readable static HTML. Scanned PDFs require OCR before import. For Hangul documents, use HWPX format. The separate `start_windows.cmd` launcher opens the command-line prototype.
+After setup, local documents can be processed offline. URLs require a network connection and readable static HTML. Scanned PDFs require OCR before import. For Hangul documents, use HWPX format; binary `.hwp` files are not supported.
+
+## Current scope and limitations
+
+The implemented desktop workflow supports TXT, Markdown, text-based PDF, DOCX, HWPX, and public static HTML articles. General, News, and Paper are prompt styles and can be used with any supported source type.
+
+Current limitations are explicit:
+
+- Scanned or image-only PDFs are rejected because OCR is not implemented.
+- DOCX extraction reads body paragraphs. Tables, images, and charts are not summarized; the app shows an extraction warning when it detects skipped rich content.
+- HWPX extraction reads paragraph text from section XML. Embedded images and charts are not summarized; detected embedded binary content produces a warning.
+- Binary `.hwp` files are not supported.
+- The model is instructed to answer in Korean, but the pretrained model may still answer in another language or introduce factual mistakes. Important names, dates, quantities, and actions should be checked against the source.
+- `Setup.exe` is still planned work. The current Windows launcher runs the source-based desktop GUI.
 
 ## Try the demo
 
@@ -101,7 +116,8 @@ The desktop app loads the tokenizer and weights once per session. It uses CUDA w
 | [text_processing.py](text_processing.py) | Local model loading, style prompts, token budgets, generation and merging |
 | [requirements.txt](requirements.txt) | Python package versions |
 | [test_desktop.py](test_desktop.py) | Reader and processing tests with local fixtures |
-| [app.py](app.py) and [start_windows.cmd](start_windows.cmd) | Earlier command-line prototype and Windows launcher |
+| [start_windows.cmd](start_windows.cmd) | Windows helper that launches the Tk desktop GUI with the pinned requirements |
+| [app.py](app.py) | Earlier command-line prototype retained for reference |
 
 ## Troubleshooting
 
@@ -110,7 +126,7 @@ The desktop app loads the tokenizer and weights once per session. It uses CUDA w
 | Model folder missing | Confirm that the folder contains the weights and configuration files directly. If using a custom path, set `KANANA_MODEL_DIR` in the same PowerShell window before launching. |
 | Chat template error | Check that `tokenizer_config.json` is present alongside `tokenizer.json`. Rerun the pinned download above to restore missing files, then restart the app. |
 | Empty article or unreadable pages | Use a static HTML article under 8 MiB or a PDF with selectable text. Review page warnings before relying on the result. |
-| Missing table or chart details | The Word and HWPX readers focus on body paragraphs. Images and charts require manual review. |
+| Missing table, image or chart details | The DOCX and HWPX readers focus on paragraph text. Review the extraction warnings and inspect rich content manually. |
 
 ## Planned one-click installation
 
@@ -124,7 +140,7 @@ Run the desktop workflow tests in the same virtual environment:
 .\.venv\Scripts\python.exe -m unittest -v test_desktop
 ```
 
-All eight tests passed on Windows with Python 3.12.11 during the December 9, 2026 check. These tests use a stand-in for generation. To check the installed model itself, open a short text file in the desktop app and compare the generated Korean notes with the original passage.
+All eight automated workflow tests passed on Windows with Python 3.12.11 during the December 9, 2026 check. They cover readers, scanned-PDF rejection, chunk budgeting, model reuse, generated-token decoding, warnings, and result display. Generation is replaced with a stand-in in the automated tests, so this is not an accuracy benchmark for Kanana. To check the installed model itself, open a short source in the desktop app and compare names, dates, quantities, actions, and exceptions with the original.
 
 ## Contributors
 
