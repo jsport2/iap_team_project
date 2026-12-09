@@ -55,7 +55,7 @@ def extract_document(source: str) -> Document:
     if suffix in {".txt", ".md"}:
         lines = path.read_text(encoding="utf-8-sig").splitlines()
         blocks = [TextBlock(s.strip(), f"line {i}") for i, s in enumerate(lines, 1) if s.strip()]
-        return Document(path.name, str(path), blocks, warnings)
+        return Document(path.name, str(path), blocks, [])
     raise ValueError("Choose PDF, DOCX, HWPX, TXT, Markdown, or an article URL.")
 
 
