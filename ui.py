@@ -7,7 +7,6 @@ a window, load a model or start installation during tests.
 """
 
 from pathlib import Path
-import os
 import re
 from queue import Empty, Queue
 from threading import Thread
@@ -16,6 +15,7 @@ from urllib.parse import urlsplit
 
 from text_extraction import Document, extract_document
 from text_processing import SummaryStyle, load_local_model, summarize_document
+from model_setup import default_model_directory, ensure_model_installed, is_model_installed
 
 
 def select_source(file_path: str, url: str) -> str:
@@ -133,9 +133,33 @@ def build_window(root):
     tabs.bind("<<NotebookTabChanged>>", display_source)
     ttk.Label(form, textvariable=status, wraplength=620).grid(row=4, column=0, columnspan=3, sticky="w")
 
-    folder = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
-    model_dir = Path(os.environ.get("KANANA_MODEL_DIR") or folder / "KananaNotes" / "model")
+    model_dir = default_model_directory()
     cache, results = {}, Queue()
+    model_ready = is_model_installed(model_dir)
+
+    setup_progress = ttk.Progressbar(form, mode="indeterminate")
+    setup_progress.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(4, 0))
+    setup_progress.grid_remove()
+
+    def model_setup_worker():
+        try:
+            ensure_model_installed(
+                model_dir,
+                on_status=lambda message: results.put(("setup_progress", message)),
+            )
+            results.put(("setup_done", model_dir))
+        except Exception as error:
+            results.put(("setup_error", str(error) or type(error).__name__))
+
+    def begin_model_setup():
+        nonlocal model_ready
+        model_ready = False
+        submit.configure(state="disabled")
+        retry_setup.configure(state="disabled")
+        setup_progress.grid()
+        setup_progress.start(12)
+        status.set("Preparing the Kanana model...")
+        Thread(target=model_setup_worker, daemon=True).start()
 
     def worker(source, choice):
         try:
@@ -146,24 +170,42 @@ def build_window(root):
             results.put(("error", str(error) or type(error).__name__))
 
     def poll():
-        nonlocal current_doc
+        nonlocal current_doc, model_ready
         try:
             kind, value = results.get_nowait()
         except Empty:
             root.after(100, poll)
             return
-        if kind == "progress":
+        if kind in {"progress", "setup_progress"}:
             status.set(value)
             root.after(50, poll)
             return
-        if kind == "error":
+        if kind == "setup_done":
+            model_ready = True
+            setup_progress.stop()
+            setup_progress.grid_remove()
+            retry_setup.configure(state="disabled")
+            submit.configure(state="normal")
+            status.set("Ready")
+        elif kind == "setup_error":
+            model_ready = False
+            setup_progress.stop()
+            setup_progress.grid_remove()
+            retry_setup.configure(state="normal")
+            submit.configure(state="disabled")
             status.set(value)
+        elif kind == "error":
+            status.set(value)
+            if model_ready:
+                submit.configure(state="normal")
         else:
             current_doc = value[0]
             show_result(output, *value)
             display_source()
             status.set("Done")
-        submit.configure(state="normal")
+            if model_ready:
+                submit.configure(state="normal")
+        root.after(100, poll)
 
     def start():
         nonlocal current_doc, source_rendered
@@ -185,6 +227,15 @@ def build_window(root):
 
     submit = ttk.Button(form, text="Summarize", command=start)
     submit.grid(row=3, column=1, sticky="w", pady=5)
+    retry_setup = ttk.Button(form, text="Retry model setup", command=begin_model_setup)
+    retry_setup.grid(row=3, column=2, sticky="e", pady=5)
+    retry_setup.configure(state="disabled")
+
+    if model_ready:
+        status.set("Ready")
+    else:
+        root.after(50, begin_model_setup)
+    root.after(100, poll)
     return file_entry, url_entry, style, submit, status, output
 
 
