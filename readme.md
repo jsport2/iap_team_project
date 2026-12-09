@@ -4,11 +4,23 @@ A desktop reader for Korean summaries of files and public articles. Choose **Gen
 
 ![The desktop workspace displaying a verified Korean summary on CUDA](docs/images/desktop.png)
 
-## Run on Windows
+## Download and install
+
+Download one file for your computer from [GitHub Releases](https://github.com/jsport2/iap_team_project/releases/latest). Both installers include Python and the CPU inference runtime.
+
+| Computer | Installer | After downloading |
+|---|---|---|
+| Windows 10/11, 64-bit x86 | [Windows Setup.exe](https://github.com/jsport2/iap_team_project/releases/download/v1.0.0/KananaDocumentNotes-Setup.exe) | Double-click, finish Setup, then open **Kanana Document Notes** from Start. A desktop shortcut is optional. |
+| Apple Silicon Mac, macOS 15+ | [macOS arm64.pkg](https://github.com/jsport2/iap_team_project/releases/download/v1.0.0/KananaDocumentNotes-macOS-arm64.pkg) | Double-click, follow Installer and open **Kanana Document Notes** from Applications. The installer may ask for administrator approval. |
+
+**First launch:** Keep the app online for the one-time Kanana model download (about 4.65 GB, in addition to the installed runtime). The model is stored in `%LOCALAPPDATA%\KananaNotes\model` on Windows or `~/Library/Application Support/KananaNotes/model` on macOS. A complete existing model can be selected with `KANANA_MODEL_DIR`. Local files can then be summarized offline. Web articles still need internet access.
+
+These installers do not carry a commercial publisher signature or Apple notarization. Windows SmartScreen or macOS Gatekeeper may show a warning, and managed computers may require IT approval. Verify the download against the [published SHA-256 hashes](https://github.com/jsport2/iap_team_project/releases/download/v1.0.0/SHA256SUMS.txt). The Mac package targets M-series Macs only. For NVIDIA acceleration on Windows, use the separate CUDA source environment below.
+
+## Run a Windows source checkout
 
 - **Desktop shortcut:** After preparing the environment, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\create_desktop_shortcut.ps1` once from the repository root. Double-click **Kanana Document Notes** on the desktop to open just the app window. The shortcut targets the environment's `pythonw.exe` and prefers CUDA. Recreate it if you move the checkout or change environments.
 - **Prepared source checkout:** Double-click [start_windows.cmd](start_windows.cmd). The launcher prefers a project-local CUDA environment, then a prepared CPU environment. [start_desktop.cmd](start_desktop.cmd) uses an existing environment without installing packages.
-- **Packaged app:** Use the Windows installer from a [release](https://github.com/jsport2/iap_team_project/releases) when available. Its runtime is bundled. Installing a CUDA Python environment separately does not modify a packaged executable. Use the source setup below for accelerated inference.
 - **First launch:** A missing model triggers the pinned download (about 4.65 GB). The app reuses a complete local snapshot. Set `KANANA_MODEL_DIR` to an existing model directory, or use the default `%LOCALAPPDATA%\KananaNotes\model` on Windows. Model files are excluded from Git. [Kakao's model and license](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c)
 
 ## CUDA on other machines
@@ -54,7 +66,7 @@ The app reads top-level Word tables and warns about skipped nested tables and dr
 
 Run `python -m unittest discover -v -s tests` with the application dependencies installed. To include real inference, set `KANANA_LIVE_TEST=1` and configure the local model path before running the suite. The live test opens a hidden Tk window, reads a TXT, an HTML article from loopback, and a DOCX with a table.
 
-[CPU and CUDA benchmark](docs/benchmark.md) · [Earlier quality checks](docs/verification.md) · [Windows installer build](docs/installer.md)
+[CPU and CUDA benchmark](docs/benchmark.md) · [Earlier quality checks](docs/verification.md) · [Desktop installer build](docs/installer.md)
 
 ## Contributors
 

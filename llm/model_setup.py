@@ -15,6 +15,8 @@ def default_model_directory() -> Path:
     if override := os.environ.get("KANANA_MODEL_DIR"):
         return Path(override)
     standard = root / "KananaNotes" / "model"
+    if sys.platform == "darwin":
+        standard = Path.home() / "Library" / "Application Support" / "KananaNotes" / "model"
     if not getattr(sys, "frozen", False) and not is_model_installed(standard):
         team_model = Path(__file__).resolve().parents[2] / "models" / MODEL_REPO_ID.split("/")[-1]
         if is_model_installed(team_model):

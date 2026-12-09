@@ -11,6 +11,9 @@ def main():
     if windowed:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")
     try:
+        if len(sys.argv) == 3 and sys.argv[1] == "--verify-install":
+            from desktop.install_check import run
+            return run(sys.argv[2])
         from desktop.window import main as show_window
         show_window()
     except Exception as error:
@@ -21,4 +24,4 @@ def main():
         raise
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
