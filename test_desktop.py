@@ -33,8 +33,12 @@ class ReaderTests(unittest.TestCase):
         word.add_heading("Results")
         word.add_paragraph("")
         word.add_paragraph("24 people")
+        table = word.add_table(rows=1, cols=1)
+        table.cell(0, 0).text = "Table value that is intentionally not extracted"
         word.save(path)
-        self.assertEqual(extraction.extract_word(path).blocks[-1], extraction.TextBlock("24 people", "paragraph 3"))
+        doc = extraction.extract_word(path)
+        self.assertEqual(doc.blocks[-1], extraction.TextBlock("24 people", "paragraph 3"))
+        self.assertIn("DOCX tables", doc.warnings[0])
 
     def test_hwpx_sections_and_runs(self):
         path = self.root / "paper.hwpx"
@@ -43,8 +47,10 @@ class ReaderTests(unittest.TestCase):
                 xml = (f'<root xmlns:h="urn:hwpx"><h:p><h:run><h:t>&#54620;</h:t></h:run>'
                        f'<h:run><h:t>&#44544; {number}</h:t></h:run></h:p></root>')
                 file.writestr(f"Contents/section{number}.xml", xml)
+            file.writestr("BinData/image1.png", b"not-a-real-image")
         doc = extraction.extract_document(str(path))
         self.assertEqual([b.text for b in doc.blocks], ["\ud55c\uae00 2", "\ud55c\uae00 10"])
+        self.assertIn("HWPX embedded images", doc.warnings[0])
 
     def test_pdf_page_numbers_and_scans(self):
         path = self.root / "paper.pdf"

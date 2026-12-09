@@ -129,9 +129,15 @@ def extract_word(path: Path) -> Document:
     """
     from docx import Document as WordDocument
 
+    word = WordDocument(path)
     blocks = [TextBlock(p.text.strip(), f"paragraph {i}")
-              for i, p in enumerate(WordDocument(path).paragraphs, 1) if p.text.strip()]
-    return Document(path.name, str(path), blocks, [])
+              for i, p in enumerate(word.paragraphs, 1) if p.text.strip()]
+    warnings = []
+    if word.tables:
+        warnings.append("DOCX tables are not included in the extracted text.")
+    if word.inline_shapes:
+        warnings.append("DOCX images and charts are not included in the extracted text.")
+    return Document(path.name, str(path), blocks, warnings)
 
 
 def extract_hwpx(path: Path) -> Document:
@@ -142,10 +148,13 @@ def extract_hwpx(path: Path) -> Document:
     Check with Korean text split across two styled runs. Binary .hwp needs
     a separate validated parser before the app can advertise support.
     """
-    blocks = []
+    blocks, warnings = [], []
     with ZipFile(path) as archive:
+        names = archive.namelist()
+        if any(name.lower().startswith("bindata/") for name in names):
+            warnings.append("HWPX embedded images and charts are not included in the extracted text.")
         sections = []
-        for name in archive.namelist():
+        for name in names:
             match = re.fullmatch(r"Contents/section(\d+)\.xml", name, re.I)
             if match:
                 sections.append((int(match[1]), name))
@@ -157,4 +166,4 @@ def extract_hwpx(path: Path) -> Document:
                 text = "".join("".join(run.itertext()) for run in runs).strip()
                 if text:
                     blocks.append(TextBlock(text, f"section {section}, paragraph {i}"))
-    return Document(path.name, str(path), blocks, [])
+    return Document(path.name, str(path), blocks, warnings)
