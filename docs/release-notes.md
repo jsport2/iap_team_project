@@ -1,4 +1,6 @@
-# Kanana Document Notes 1.1.0
+# Kanana Document Notes 1.2.0
+
+New in this release: measured download and reading progress, a per-section token budget indicator, and a completion percentage in Windows Setup.
 
 Download **one** installer under Assets. Windows Setup retrieves its matching runtime ZIPs automatically. Leave the network connected during installation. No Python installation, source checkout, or command line is required.
 

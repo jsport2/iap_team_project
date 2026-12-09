@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build:
-    if: ${{ !inputs.verify_release && !startsWith(github.event.head_commit.message, 'Verify published v1.1.0') }}
+    if: ${{ !inputs.verify_release && !startsWith(github.event.head_commit.message, 'Verify published v1.2.0') }}
     name: Build and install on ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -77,7 +77,7 @@ jobs:
           ditto "dist/$app" "$RUNNER_TEMP/pkg-root/$app"
           pkgbuild --analyze --root "$RUNNER_TEMP/pkg-root" "$RUNNER_TEMP/components.plist"
           /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$RUNNER_TEMP/components.plist"
-          pkgbuild --root "$RUNNER_TEMP/pkg-root" --component-plist "$RUNNER_TEMP/components.plist" --install-location /Applications --version 1.1.0 --identifier org.kentech.iap.kanananotes.pkg "$pkg"
+          pkgbuild --root "$RUNNER_TEMP/pkg-root" --component-plist "$RUNNER_TEMP/components.plist" --install-location /Applications --version 1.2.0 --identifier org.kentech.iap.kanananotes.pkg "$pkg"
           sudo installer -pkg "$pkg" -target /
           app_path="/Applications/$app"
           test -d "$app_path"
@@ -93,7 +93,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.1.0 ')))
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release v1.2.0 ')))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -109,15 +109,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          tag=v1.1.0
+          tag=v1.2.0
           if [[ "$GITHUB_REF" == refs/tags/* ]]; then test "${GITHUB_REF#refs/tags/}" = "$tag"; fi
           cd release
           sha256sum KananaDocumentNotes-Setup.exe KananaDocumentNotes-macOS-arm64.pkg Windows-runtime-*.zip > SHA256SUMS.txt
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Kanana Document Notes 1.1.0" --notes-file ../docs/release-notes.md KananaDocumentNotes-Setup.exe KananaDocumentNotes-macOS-arm64.pkg Windows-runtime-*.zip SHA256SUMS.txt
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Kanana Document Notes 1.2.0" --notes-file ../docs/release-notes.md KananaDocumentNotes-Setup.exe KananaDocumentNotes-macOS-arm64.pkg Windows-runtime-*.zip SHA256SUMS.txt
 
   verify-download:
     needs: publish
-    if: always() && (needs.publish.result == 'success' || inputs.verify_release || startsWith(github.event.head_commit.message, 'Verify published v1.1.0'))
+    if: always() && (needs.publish.result == 'success' || inputs.verify_release || startsWith(github.event.head_commit.message, 'Verify published v1.2.0'))
     runs-on: windows-latest
     timeout-minutes: 35
     permissions:
@@ -137,7 +137,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $base = 'https://github.com/jsport2/iap_team_project/releases/download/v1.1.0'
+          $base = 'https://github.com/jsport2/iap_team_project/releases/download/v1.2.0'
           $dir = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'Public download')
           $setup = Join-Path $dir.FullName 'KananaDocumentNotes-Setup.exe'
           Invoke-WebRequest "$base/KananaDocumentNotes-Setup.exe" -OutFile $setup

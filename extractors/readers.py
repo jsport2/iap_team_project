@@ -6,6 +6,7 @@ Readers own parsing and extraction warnings. Model inference belongs downstream.
 """
 
 from dataclasses import dataclass
+from progress import emit
 from pathlib import Path
 import re
 from urllib.parse import urlsplit
@@ -35,7 +36,21 @@ class Document:
             raise ValueError("No readable text was found in this source.")
 
 
-def extract_document(source: str) -> Document:
+def measured(items, total, label, callback):
+    if not callback:
+        yield from items
+        return
+    emit(callback, label, 0, total)
+    last = 0
+    for i, item in enumerate(items, 1):
+        yield item
+        pct = i * 100 // max(1, total)
+        if pct != last:
+            emit(callback, label, i, total)
+            last = pct
+
+
+def extract_document(source: str, on_progress=None) -> Document:
     """Route one path or URL to a reader and validate the result.
 
     Use urllib.parse.urlsplit for HTTP(S) and pathlib for local suffixes.
@@ -46,20 +61,20 @@ def extract_document(source: str) -> Document:
     """
     source = source.strip()
     if urlsplit(source).scheme.lower() in {"http", "https"}:
-        return extract_web(source)
+        return extract_web(source, on_progress)
     path = Path(source.strip('"'))
     readers = {".pdf": extract_pdf, ".docx": extract_word, ".hwpx": extract_hwpx}
     suffix = path.suffix.lower()
     if suffix in readers:
-        return readers[suffix](path)
+        return readers[suffix](path, on_progress)
     if suffix in {".txt", ".md"}:
         lines = path.read_text(encoding="utf-8-sig").splitlines()
-        blocks = [TextBlock(s.strip(), f"line {i}") for i, s in enumerate(lines, 1) if s.strip()]
+        blocks = [TextBlock(s.strip(), f"line {i}") for i, s in enumerate(measured(lines, len(lines), "Reading lines", on_progress), 1) if s.strip()]
         return Document(path.name, str(path), blocks, [])
     raise ValueError("Choose PDF, DOCX, HWPX, TXT, Markdown, or an article URL.")
 
 
-def extract_web(url: str) -> Document:
+def extract_web(url: str, on_progress=None) -> Document:
     """Fetch static HTML with a timeout and byte limit, then isolate the article.
 
     Reuse the prototype's requests and BeautifulSoup logic or try Trafilatura.
@@ -75,11 +90,16 @@ def extract_web(url: str) -> Document:
         mime = response.headers.get("Content-Type", "").split(";")[0].lower()
         if mime and mime not in {"text/html", "application/xhtml+xml"}:
             raise ValueError("Provide the URL of an HTML article.")
+        length = response.headers.get("Content-Length", "")
+        total = int(length) if length.isdigit() and not response.headers.get("Content-Encoding") else None
         data = bytearray()
+        emit(on_progress, "Downloading article", 0, total)
         for part in response.iter_content(65536):
             data.extend(part)
             if len(data) > 8 * 1024 * 1024:
                 raise ValueError("Article exceeds the 8 MiB download limit.")
+            emit(on_progress, "Downloading article", len(data), total, f"{len(data) // 1024} KiB")
+        emit(on_progress, "Parsing article")
         # Respect explicit HTTP encodings and otherwise let the parser inspect the HTML.
         encoding = response.encoding if "charset=" in response.headers.get("Content-Type", "").lower() else None
     page = BeautifulSoup(bytes(data), "html.parser", from_encoding=encoding)
@@ -119,7 +139,7 @@ def extract_web(url: str) -> Document:
     return Document(heading.get_text(" ", strip=True) if heading else url, url, blocks, [])
 
 
-def extract_pdf(path: Path) -> Document:
+def extract_pdf(path: Path, on_progress=None) -> Document:
     """Use pypdf.PdfReader and page.extract_text() in original page order.
 
     Use one-based page labels and warn about empty pages. Explain encrypted
@@ -133,7 +153,7 @@ def extract_pdf(path: Path) -> Document:
         reader = PdfReader(stream)
         if reader.is_encrypted:
             raise ValueError("Encrypted PDFs are not supported.")
-        for number, page in enumerate(reader.pages, 1):
+        for number, page in enumerate(measured(reader.pages, len(reader.pages), "Reading PDF pages", on_progress), 1):
             location = f"page {number}"
             text = (page.extract_text() or "").strip()
             if text:
@@ -145,7 +165,7 @@ def extract_pdf(path: Path) -> Document:
     return Document(path.name, str(path), blocks, warnings)
 
 
-def extract_word(path: Path) -> Document:
+def extract_word(path: Path, on_progress=None) -> Document:
     """Read body paragraphs and top-level table rows in document order."""
     from docx import Document as WordDocument
     from docx.text.paragraph import Paragraph
@@ -158,7 +178,7 @@ def extract_word(path: Path) -> Document:
         warnings.append("Nested DOCX tables are not included in the extracted text.")
     blocks = []
     paragraph = table = 0
-    for item in word.iter_inner_content():
+    for item in measured(word.iter_inner_content(), len(word.element.body.inner_content_elements), "Reading Word blocks", on_progress):
         if isinstance(item, Paragraph):
             paragraph += 1
             if text := item.text.strip():
@@ -177,7 +197,7 @@ def extract_word(path: Path) -> Document:
     return Document(path.name, str(path), blocks, warnings)
 
 
-def extract_hwpx(path: Path) -> Document:
+def extract_hwpx(path: Path, on_progress=None) -> Document:
     """Read HWPX section XML with zipfile and ElementTree.
 
     Order section files by numeric index. Join text runs within each paragraph,
@@ -195,7 +215,7 @@ def extract_hwpx(path: Path) -> Document:
             match = re.fullmatch(r"Contents/section(\d+)\.xml", name, re.I)
             if match:
                 sections.append((int(match[1]), name))
-        for section, name in sorted(sections):
+        for section, name in measured(sorted(sections), len(sections), "Reading HWPX sections", on_progress):
             with archive.open(name) as stream:
                 root = ET.parse(stream).getroot()
             for i, paragraph in enumerate(root.iterfind(".//{*}p"), 1):

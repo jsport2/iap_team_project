@@ -1,5 +1,5 @@
 #define MyAppName "Kanana Document Notes"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "IAP Team Project"
 #define MyAppExeName "KananaDocumentNotes.exe"
 
@@ -29,6 +29,13 @@ Source: "..\dist\KananaDocumentNotes\*"; DestDir: "{app}"; Flags: ignoreversion 
 #include "runtime-files.iss"
 
 [Code]
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then
+    WizardForm.PageDescriptionLabel.Caption := Format('Installing Kanana Document Notes  %d%%',
+      [Round(100.0 * CurProgress / MaxProgress)]);
+end;
+
 function LocalPart(Name: String): Boolean;
 begin
   Result := FileExists(ExpandConstant('{src}\') + Name);

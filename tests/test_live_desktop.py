@@ -47,6 +47,12 @@ class LiveDesktopTest(unittest.TestCase):
             root.withdraw()
             self.addCleanup(root.destroy)
             file_box, url_box, style, button, status, output, tabs, source_widget = build_window(root)
+            def descendants(widget):
+                for child in widget.winfo_children():
+                    yield child
+                    yield from descendants(child)
+            meter = next(w for w in descendants(root) if w.winfo_name() == "progressbar")
+            caption = next(w for w in descendants(root) if w.winfo_name() == "progresscaption")
             # Validate error recovery and drive the very same button as a reader.
             button.invoke()
             self.assertIn("Choose one", status.get())
@@ -60,10 +66,15 @@ class LiveDesktopTest(unittest.TestCase):
                 start = monotonic()
                 button.invoke()
                 self.assertTrue(button.instate(["disabled"]))
+                saw_generation = False
                 while button.instate(["disabled"]) and monotonic() - start < 600:
                     root.update()
+                    saw_generation |= "max output tokens" in str(caption.cget("text"))
                     sleep(0.03)
                 self.assertEqual(status.get(), "Done", msg=status.get())
+                self.assertTrue(saw_generation)
+                self.assertEqual(float(meter["value"]), 100)
+                self.assertIn("100%", caption.cget("text"))
                 text = output.get("1.0", "end-1c")
                 notes = text.split("\n\nSummary\n", 1)[1].strip()
                 self.assertTrue(notes)

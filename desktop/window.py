@@ -12,6 +12,7 @@ import os
 import gc
 from queue import Empty, Queue
 from time import monotonic
+from progress import Progress, emit
 from desktop.theme import PAPER, INK, MUTED, WHITE, configure, enable_dpi_awareness
 from threading import Thread
 from typing import Any
@@ -50,13 +51,11 @@ def process_request(source: str, style: SummaryStyle,
     Check: a scanned PDF stops before loading the model, and a second valid
     request reuses the first model. Keep widget access on the UI thread.
     """
-    if on_progress:
-        on_progress("Reading source...")
-    document = extract_document(source)
+    emit(on_progress, "Opening source")
+    document = extract_document(source, on_progress)
     try:
         if model_directory not in model_cache:
-            if on_progress:
-                on_progress("Loading local Kanana model...")
+            emit(on_progress, "Loading local Kanana model")
             model_cache[model_directory] = load_local_model(model_directory)
         notes = summarize_document(document, style, *model_cache[model_directory], on_progress=on_progress)
         return document, notes
@@ -68,8 +67,7 @@ def process_request(source: str, style: SummaryStyle,
     # Leave the exception scope before disposing of GPU tensors and retrying.
     model_cache.pop(model_directory, None)
     gc.collect()
-    if on_progress:
-        on_progress("GPU unavailable for this document. Retrying on CPU...")
+    emit(on_progress, "Retrying on CPU")
     model_cache[model_directory] = load_local_model(model_directory, preference="cpu")
     notes = summarize_document(document, style, *model_cache[model_directory], on_progress=on_progress)
     return document, notes
@@ -212,7 +210,36 @@ def build_window(root):
     elapsed = tk.StringVar(value="")
     tk.Label(progress_area, textvariable=elapsed, bg=PAPER, fg=MUTED,
              anchor="w", font=(face, 9)).pack(fill="x")
-    setup_progress = ttk.Progressbar(progress_area, mode="indeterminate", length=140)
+    meter = ttk.Progressbar(progress_area, name="progressbar", maximum=100, length=140)
+    meter_caption = tk.Label(progress_area, name="progresscaption", bg=PAPER, fg=INK, anchor="w",
+                             wraplength=220, font=(face, 9, "bold"))
+    spinning = False
+    def show_progress(event):
+        nonlocal spinning
+        status.set(event.label)
+        meter.pack(fill="x", pady=(4, 2))
+        meter_caption.pack(fill="x")
+        pct = event.percent
+        if pct is None:
+            if not spinning:
+                meter.configure(mode="indeterminate", value=0)
+                meter.start(50)
+            spinning = True
+            meter_caption.configure(text=event.detail or "Working…")
+        else:
+            if spinning:
+                meter.stop()
+            spinning = False
+            meter.configure(mode="determinate", value=pct)
+            meter_caption.configure(text=f"{pct}%  ·  {event.detail}" if event.detail else f"{pct}%")
+
+    def clear_progress():
+        nonlocal spinning
+        meter.stop()
+        spinning = False
+        meter.configure(mode="determinate", value=0)
+        meter.pack_forget()
+        meter_caption.pack_forget()
     def device_worker():
         try:
             import torch
@@ -228,7 +255,7 @@ def build_window(root):
         try:
             ensure_model_installed(
                 model_dir,
-                on_status=lambda message: results.put(("setup_progress", message)),
+                on_progress=lambda event: results.put(("setup_progress", event)),
             )
             results.put(("setup_done", model_dir))
         except Exception as error:
@@ -239,9 +266,7 @@ def build_window(root):
         model_ready = False
         submit.configure(state="disabled")
         retry_setup.pack_forget()
-        setup_progress.pack(fill="x", pady=5)
-        setup_progress.start(12)
-        status.set("Preparing the Kanana model...")
+        show_progress(Progress("Preparing the Kanana model"))
         Thread(target=model_setup_worker, daemon=True).start()
 
     def worker(source, choice):
@@ -270,25 +295,24 @@ def build_window(root):
             root.after(50, poll)
             return
         if kind in {"progress", "setup_progress"}:
-            status.set(value)
-            root.after(50, poll)
+            show_progress(value)
+            root.after(1, poll)
             return
         if kind == "setup_done":
             model_ready = True
-            setup_progress.stop()
-            setup_progress.pack_forget()
+            show_progress(Progress("Ready", 1, 1, "Model ready"))
             retry_setup.configure(state="disabled")
             submit.configure(state="normal")
             status.set("Ready")
         elif kind == "setup_error":
             model_ready = False
-            setup_progress.stop()
-            setup_progress.pack_forget()
+            clear_progress()
             retry_setup.pack(fill="x", pady=4)
             retry_setup.configure(state="normal")
             submit.configure(state="disabled")
             status.set(value)
         elif kind == "error":
+            clear_progress()
             status.set(value)
             if model_ready:
                 submit.configure(state="normal")
@@ -298,7 +322,7 @@ def build_window(root):
             copy_button.configure(state="normal")
             show_result(output, *value)
             display_source()
-            status.set("Done")
+            show_progress(Progress("Done", 1, 1, "Summary ready"))
             if model_ready:
                 submit.configure(state="normal")
         if kind in {"done", "error"}:
@@ -310,6 +334,7 @@ def build_window(root):
         try:
             source = select_source(file_path.get(), url.get())
         except ValueError as error:
+            clear_progress()
             status.set(str(error))
             return
         submit.configure(state="disabled")
@@ -322,7 +347,7 @@ def build_window(root):
             view.delete("1.0", "end")
             view.configure(state="disabled")
         tabs.select(notes_tab)
-        status.set("Reading source and preparing notes...")
+        show_progress(Progress("Opening source"))
         Thread(target=worker, args=(source, style.get()), daemon=True).start()
 
     submit = ttk.Button(actions, text="Summarize", style="Primary.TButton", command=start)
@@ -333,6 +358,7 @@ def build_window(root):
     if model_ready:
         status.set("Ready")
     else:
+        submit.configure(state="disabled")
         root.after(50, begin_model_setup)
     root.after(100, poll)
     return file_entry, url_entry, style, submit, status, output, tabs, source_text

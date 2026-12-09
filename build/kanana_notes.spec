@@ -73,5 +73,5 @@ coll = COLLECT(
 if sys.platform == "darwin":
     app = BUNDLE(coll, name="Kanana Document Notes.app", icon=str(icon),
                  bundle_identifier="org.kentech.iap.kanananotes",
-                 info_plist={"CFBundleShortVersionString": "1.1.0", "CFBundleVersion": "1.1.0",
+                 info_plist={"CFBundleShortVersionString": "1.2.0", "CFBundleVersion": "1.2.0",
                              "NSHighResolutionCapable": True, "LSMinimumSystemVersion": "15.0"})

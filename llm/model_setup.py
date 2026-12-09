@@ -4,9 +4,12 @@ from pathlib import Path
 import os
 import sys
 
+from llm.download_progress import FILES, TOTAL, observe_download
+from progress import emit
+
 MODEL_REPO_ID = "kakaocorp/kanana-1.5-2.1b-instruct-2505"
 MODEL_REVISION = "7df4bc35ccd610e451809d7106e1c3cf82bfd44c"
-MODEL_ALLOW_PATTERNS = ["*.safetensors", "*.json", "LICENSE", "README.md"]
+MODEL_ALLOW_PATTERNS = list(FILES)
 
 
 def default_model_directory() -> Path:
@@ -35,7 +38,7 @@ def is_model_installed(directory: Path) -> bool:
     return all(path.is_file() for path in required) and any(directory.glob("*.safetensors"))
 
 
-def ensure_model_installed(directory: Path | None = None, on_status=None) -> Path:
+def ensure_model_installed(directory: Path | None = None, on_status=None, on_progress=None) -> Path:
     """Download the pinned Kanana model when it is not already installed."""
     target = Path(directory or default_model_directory())
     if is_model_installed(target):
@@ -50,12 +53,13 @@ def ensure_model_installed(directory: Path | None = None, on_status=None) -> Pat
     try:
         from huggingface_hub import snapshot_download
 
-        snapshot_download(
-            repo_id=MODEL_REPO_ID,
-            revision=MODEL_REVISION,
-            local_dir=str(target),
-            allow_patterns=MODEL_ALLOW_PATTERNS,
-        )
+        with observe_download(target, on_progress):
+            snapshot_download(
+                repo_id=MODEL_REPO_ID,
+                revision=MODEL_REVISION,
+                local_dir=str(target),
+                allow_patterns=MODEL_ALLOW_PATTERNS,
+            )
     except Exception as error:
         raise RuntimeError(
             "Kanana model setup failed. Check your internet connection and try again. "
@@ -68,6 +72,7 @@ def ensure_model_installed(directory: Path | None = None, on_status=None) -> Pat
             "Delete the model folder and retry."
         )
 
+    emit(on_progress, "Kanana model ready", TOTAL, TOTAL)
     if on_status:
         on_status("Kanana model installation complete.")
     return target

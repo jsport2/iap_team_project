@@ -25,7 +25,12 @@ def run(report_file):
             source = Path(temporary) / "notice.txt"
             source.write_text("Only the second-floor reading room closes at 10 p.m.", encoding="utf-8")
             cache = {}
-            doc, notes = process_request(str(source), "news", model_dir, cache)
+            events = []
+            doc, notes = process_request(str(source), "news", model_dir, cache, events.append)
+            if not any(e.done > 0 and "max output tokens" in e.detail for e in events):
+                raise RuntimeError("No generation progress reported by the installed model")
+            if events[-1].percent != 100:
+                raise RuntimeError("Generation did not report completion")
             import torch
             model_device = cache[model_dir][1].device
             report.update(device=model_device.type, cuda_build=torch.version.cuda,

@@ -6,6 +6,8 @@ widget updates outside this module. Return display-ready Korean text.
 """
 
 from pathlib import Path
+from time import monotonic
+from progress import emit
 import os
 from typing import Any
 
@@ -80,7 +82,7 @@ def load_local_model(model_directory: Path, preference=None) -> tuple[Any, Any]:
 
 
 def generate_notes(messages: list[dict[str, str]], tokenizer: Any, model: Any,
-                   output_budget: int) -> str:
+                   output_budget: int, on_tokens=None) -> str:
     """Apply the chat template, run generate and decode only new token IDs.
 
     Use torch.inference_mode(), the model's device, max_new_tokens and
@@ -91,10 +93,23 @@ def generate_notes(messages: list[dict[str, str]], tokenizer: Any, model: Any,
 
     prompt = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True,
                                            return_tensors="pt").to(model.device)
+    options = {}
+    if on_tokens:
+        from transformers import StoppingCriteriaList
+        prompt_length = prompt.shape[-1]
+        last = -1.0
+        def count_tokens(input_ids, scores, **kwargs):
+            nonlocal last
+            now = monotonic()
+            if now - last >= 0.12:
+                on_tokens(input_ids.shape[-1] - prompt_length)
+                last = now
+            return False
+        options["stopping_criteria"] = StoppingCriteriaList([count_tokens])
     with torch.inference_mode():
         result = model.generate(prompt, attention_mask=torch.ones_like(prompt),
                                 max_new_tokens=output_budget, do_sample=False,
-                                pad_token_id=tokenizer.eos_token_id)
+                                pad_token_id=tokenizer.eos_token_id, **options)
     notes = tokenizer.decode(result[0][prompt.shape[1]:], skip_special_tokens=True).strip()
     if not notes:
         raise ValueError("The local model returned no notes.")
@@ -116,21 +131,28 @@ def summarize_document(document: Document, style: SummaryStyle,
     if getattr(getattr(model, "device", None), "type", None) in {"cuda", "mps"}:
         limit = min(limit, 4096)
     budget = min(384, max(1, limit // 5))
-    def generate(passage):
-        return generate_notes(build_messages(passage, style), tokenizer, model, budget)
+    def generate_batch(passages, label):
+        results = []
+        total = len(passages)
+        for number, passage in enumerate(passages, 1):
+            title = f"{label} {number} / {total}"
+            def tick(tokens):
+                emit(on_progress, title, tokens, budget, f"{tokens} / {budget} max output tokens")
+            params = {}
+            if on_progress:
+                tick(0)
+                params["on_tokens"] = tick
+            results.append(generate_notes(build_messages(passage, style), tokenizer, model, budget, **params))
+            emit(on_progress, title, 1, 1, "Section complete")
+        return results
 
+    emit(on_progress, "Preparing document sections")
     chunks = chunk_blocks(document.blocks, tokenizer, style, limit, budget)
-    notes = []
-    for number, chunk in enumerate(chunks, 1):
-        if on_progress:
-            on_progress(f"Summarizing section {number} of {len(chunks)}...")
-        notes.append(generate(chunk))
+    notes = generate_batch(chunks, "Summarizing section")
     while len(notes) > 1:
         blocks = [TextBlock(note, f"section {i}") for i, note in enumerate(notes, 1)]
         groups = chunk_blocks(blocks, tokenizer, style, limit, budget)
         if len(groups) >= len(notes):
             break  # Keep all section notes if another pass cannot reduce them.
-        if on_progress:
-            on_progress(f"Combining {len(notes)} section summaries...")
-        notes = [generate(group) for group in groups]
+        notes = generate_batch(groups, "Combining group")
     return "\n\n".join(notes)
