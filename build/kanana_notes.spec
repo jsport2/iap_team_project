@@ -1,8 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 from PyInstaller.utils.hooks import collect_all, copy_metadata
+from pathlib import Path
 
-datas = []
+assets = Path(SPECPATH).parent / "desktop" / "assets"
+datas = [(str(assets / filename), "desktop/assets") for filename in ("kanana-notes.ico", "kanana-notes.png")]
 binaries = []
 hiddenimports = []
 
@@ -39,6 +41,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name="KananaDocumentNotes",
+    icon=str(assets / "kanana-notes.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

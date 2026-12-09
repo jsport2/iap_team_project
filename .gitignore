@@ -1,3 +1,6 @@
+# Generated desktop shortcuts contain machine-specific absolute paths.
+*.lnk
+
 # Local runtimes, inputs and model weights
 .venv*/
 .kanana-bootstrap/

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Kanana Document Notes — open book with a bookmark</title>
+  <rect x="3" y="3" width="122" height="122" rx="28" fill="#143D39"/>
+  <polygon points="19,39 47,39 61,46 61,100 47,93 19,93" fill="#0B2926"/>
+  <polygon points="67,46 81,39 109,39 109,93 81,93 67,100" fill="#0B2926"/>
+  <polygon points="19,34 46,34 61,41 61,94 46,87 19,87" fill="#FFF9E8"/>
+  <polygon points="67,41 82,34 109,34 109,87 82,87 67,94" fill="#A5E3CB"/>
+  <polygon points="85,31 98,31 98,60 91.5,55 85,60" fill="#F6AE57"/>
+  <rect x="27" y="49" width="20" height="5" rx="2.5" fill="#387067"/>
+  <rect x="27" y="61" width="15" height="5" rx="2.5" fill="#387067"/>
+</svg>

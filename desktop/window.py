@@ -90,6 +90,13 @@ def build_window(root):
     from tkinter.scrolledtext import ScrolledText
 
     root.title("Kanana Document Notes")
+    assets = Path(__file__).resolve().parent / "assets"
+    if root.tk.call("tk", "windowingsystem") == "win32":
+        icon = str(assets / "kanana-notes.ico")
+        root.iconbitmap(default=icon)
+        root.iconbitmap(icon)
+    else:
+        root.iconphoto(True, tk.PhotoImage(file=str(assets / "kanana-notes.png")))
     face, body = configure(root)
     header = tk.Frame(root, bg=INK, padx=24, pady=14)
     header.pack(fill="x")

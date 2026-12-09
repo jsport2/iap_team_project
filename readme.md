@@ -2,10 +2,11 @@
 
 A desktop reader for Korean summaries of files and public articles. Choose **General**, **News**, or **Paper**, then compare the generated notes with the extracted source. Kanana runs locally.
 
-![The desktop workspace displaying a verified Korean summary on CUDA](docs/desktop.png)
+![The desktop workspace displaying a verified Korean summary on CUDA](docs/images/desktop.png)
 
 ## Run on Windows
 
+- **Desktop shortcut:** After preparing the environment, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\create_desktop_shortcut.ps1` once from the repository root. Double-click **Kanana Document Notes** on the desktop to open just the app window. The shortcut targets the environment's `pythonw.exe` and prefers CUDA. Recreate it if you move the checkout or change environments.
 - **Prepared source checkout:** Double-click [start_windows.cmd](start_windows.cmd). The launcher prefers a project-local CUDA environment, then a prepared CPU environment. [start_desktop.cmd](start_desktop.cmd) uses an existing environment without installing packages.
 - **Packaged app:** Use the Windows installer from a [release](https://github.com/jsport2/iap_team_project/releases) when available. Its runtime is bundled. Installing a CUDA Python environment separately does not modify a packaged executable. Use the source setup below for accelerated inference.
 - **First launch:** A missing model triggers the pinned download (about 4.65 GB). The app reuses a complete local snapshot. Set `KANANA_MODEL_DIR` to an existing model directory, or use the default `%LOCALAPPDATA%\KananaNotes\model` on Windows. Model files are excluded from Git. [Kakao's model and license](https://huggingface.co/kakaocorp/kanana-1.5-2.1b-instruct-2505/tree/7df4bc35ccd610e451809d7106e1c3cf82bfd44c)
@@ -44,7 +45,8 @@ The app reads top-level Word tables and warns about skipped nested tables and dr
 | [preprocessing](preprocessing) | Token budgeting and chunking |
 | [llm](llm) | Prompts, model setup, device selection and generation |
 | [tests](tests) · [examples](examples) | Offline regression suite, optional real-model GUI test and benchmark fixture |
-| [tools](tools) · [docs](docs) | CUDA setup, reproducible benchmark and verification notes |
+| [desktop/assets](desktop/assets) | App icon source (SVG) and Windows/Tk exports (ICO and PNG) |
+| [tools](tools) · [docs](docs) | Shortcut and icon generation, CUDA setup, benchmarks, screenshots and verification notes |
 | [build](build) · [.github/workflows](.github/workflows) | Windows installer sources and CI |
 | [legacy](legacy) | Original command-line prototype |
 

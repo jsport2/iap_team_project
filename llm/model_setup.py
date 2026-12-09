@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+import sys
 
 MODEL_REPO_ID = "kakaocorp/kanana-1.5-2.1b-instruct-2505"
 MODEL_REVISION = "7df4bc35ccd610e451809d7106e1c3cf82bfd44c"
@@ -11,7 +12,14 @@ MODEL_ALLOW_PATTERNS = ["*.safetensors", "*.json", "LICENSE", "README.md"]
 def default_model_directory() -> Path:
     """Return the user-writable model directory used by source and packaged builds."""
     root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
-    return Path(os.environ.get("KANANA_MODEL_DIR") or root / "KananaNotes" / "model")
+    if override := os.environ.get("KANANA_MODEL_DIR"):
+        return Path(override)
+    standard = root / "KananaNotes" / "model"
+    if not getattr(sys, "frozen", False) and not is_model_installed(standard):
+        team_model = Path(__file__).resolve().parents[2] / "models" / MODEL_REPO_ID.split("/")[-1]
+        if is_model_installed(team_model):
+            return team_model
+    return standard
 
 
 def is_model_installed(directory: Path) -> bool:

@@ -18,6 +18,7 @@ OutputBaseFilename=KananaDocumentNotes-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\desktop\assets\kanana-notes.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 SetupLogging=yes
 
