@@ -19,8 +19,8 @@ for package in ("torch", "pypdf", "python-docx"):
         pass
 
 a = Analysis(
-    ["ui.py"],
-    pathex=["."],
+    ["../ui.py"],
+    pathex=[".."],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
