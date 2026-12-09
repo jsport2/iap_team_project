@@ -1,0 +1,35 @@
+#define MyAppName "Kanana Document Notes"
+#define MyAppVersion "1.0.0"
+#define MyAppPublisher "IAP Team Project"
+#define MyAppExeName "KananaDocumentNotes.exe"
+
+[Setup]
+AppId={{F0D17B48-9D9D-4A5F-BA57-1267B3FD51AC}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={localappdata}\Programs\KananaDocumentNotes
+DefaultGroupName={#MyAppName}
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\release
+OutputBaseFilename=KananaDocumentNotes-Setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+UninstallDisplayIcon={app}\{#MyAppExeName}
+SetupLogging=yes
+
+[Files]
+Source: "..\dist\KananaDocumentNotes\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+
+[Icons]
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
