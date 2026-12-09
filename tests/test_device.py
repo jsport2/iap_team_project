@@ -1,3 +1,5 @@
+import os
+from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
@@ -26,6 +28,20 @@ class DeviceTests(unittest.TestCase):
             self.assertEqual(select_device(runtime, "auto"), "mps")
         with patch("llm.summarizer.usable_gpu", return_value=False):
             self.assertEqual(select_device(runtime, "auto"), "cpu")
+
+    def test_auto_retries_accelerator_failure_on_cpu_and_caches_it(self):
+        from desktop import window
+        directory = Path("model")
+        gpu, cpu = (Mock(), Mock()), (Mock(), Mock())
+        cache = {}
+        with patch.dict(os.environ, KANANA_DEVICE="auto"), patch.object(window, "extract_document"), \
+                patch.object(window, "load_local_model", side_effect=[gpu, cpu]) as load, \
+                patch.object(window, "summarize_document", side_effect=[RuntimeError("CUDA out of memory"), "ok", "again"]):
+            self.assertEqual(window.process_request("notice", "news", directory, cache)[1], "ok")
+            self.assertEqual(window.process_request("notice", "news", directory, cache)[1], "again")
+            self.assertIs(cache[directory], cpu)
+            load.assert_called_with(directory, preference="cpu")
+            self.assertEqual(load.call_count, 2)
 
     def test_visible_index_and_invalid_device(self):
         runtime = Mock()
