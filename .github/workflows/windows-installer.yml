@@ -33,7 +33,7 @@ jobs:
         run: python -m pip install -r requirements-build.txt
 
       - name: Run offline tests
-        run: python -m unittest -v test_desktop test_model_setup
+        run: python -m unittest discover -v -s tests
 
       - name: Build desktop application
         run: pyinstaller --noconfirm --clean build/kanana_notes.spec

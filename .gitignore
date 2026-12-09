@@ -1,0 +1,20 @@
+# Local runtimes, inputs and model weights
+.venv*/
+.kanana-bootstrap/
+.cache/
+models/
+private_inputs/
+outputs/
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.bin
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+dist/
+release/
+# Installer sources live under build/. Ignore only generated build directories.
+build/kanana_notes/

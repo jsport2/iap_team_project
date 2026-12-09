@@ -7,7 +7,7 @@ from unittest.mock import patch
 import sys
 import unittest
 
-import model_setup
+from llm import model_setup
 
 
 class ModelSetupTests(unittest.TestCase):

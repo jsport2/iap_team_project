@@ -4,6 +4,7 @@ cd /d "%~dp0"
 rem Prefer a repository environment, then the team workspace environment.
 set "PYTHON=.venv\Scripts\python.exe"
 if not exist "%PYTHON%" set "PYTHON=..\.venv-desktop\Scripts\python.exe"
+if exist ".venv-cuda\Scripts\python.exe" set "PYTHON=.venv-cuda\Scripts\python.exe"
 if not exist "%PYTHON%" (
     echo Create the Python environment first. See readme.md for the setup commands.
     pause

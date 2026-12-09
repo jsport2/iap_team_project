@@ -15,7 +15,7 @@ class LiveDesktopTest(unittest.TestCase):
     def test_file_article_and_paper(self):
         import tkinter as tk
         from docx import Document as WordDocument
-        from ui import build_window
+        from desktop.window import build_window
 
         class QuietHandler(SimpleHTTPRequestHandler):
             def log_message(self, *args):
@@ -46,8 +46,7 @@ class LiveDesktopTest(unittest.TestCase):
             root = tk.Tk()
             root.withdraw()
             self.addCleanup(root.destroy)
-            file_box, url_box, style, button, status, output = build_window(root)
-            tabs = button.master.nametowidget("results")
+            file_box, url_box, style, button, status, output, tabs, source_widget = build_window(root)
             # Validate error recovery and drive the very same button as a reader.
             button.invoke()
             self.assertIn("Choose one", status.get())
@@ -72,9 +71,6 @@ class LiveDesktopTest(unittest.TestCase):
                 print(f"\n{kind} ({monotonic() - start:.1f} s)\n{notes}", flush=True)
                 tabs.select(1)
                 root.update()
-                source_tab = tabs.nametowidget(tabs.select())
-                frame = source_tab.winfo_children()[0]
-                source_widget = next(w for w in frame.winfo_children() if w.winfo_class() == "Text")
                 source = source_widget.get("1.0", "end-1c")
                 expected = {"file": "second-floor", "url": "다른 층", "paper": "[table 1, row 2] B | 12 minutes"}
                 self.assertIn(expected[kind], source)

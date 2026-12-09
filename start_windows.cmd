@@ -2,6 +2,7 @@
 setlocal
 cd /d "%~dp0"
 rem Launch the Tk desktop app with the pinned requirements in an isolated uv runtime.
+if exist ".venv-cuda\Scripts\python.exe" goto prepared
 if exist ".venv\Scripts\python.exe" goto prepared
 if exist "..\.venv-desktop\Scripts\python.exe" goto prepared
 where uv >nul 2>nul

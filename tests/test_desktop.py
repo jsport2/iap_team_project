@@ -13,9 +13,9 @@ from docx import Document as WordDocument
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-import text_extraction as extraction
-import text_processing as processing
-import ui
+from extractors import readers as extraction
+from llm import summarizer as processing
+from desktop import window as ui
 
 
 class ReaderTests(unittest.TestCase):
