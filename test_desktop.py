@@ -1,6 +1,8 @@
 """Offline checks for the desktop prototype. Run with python -m unittest test_desktop."""
 
 from pathlib import Path
+from io import BytesIO
+from base64 import b64decode
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -34,11 +36,12 @@ class ReaderTests(unittest.TestCase):
         word.add_paragraph("")
         word.add_paragraph("24 people")
         table = word.add_table(rows=1, cols=1)
-        table.cell(0, 0).text = "Table value that is intentionally not extracted"
+        table.cell(0, 0).text = "24 students"
         word.save(path)
         doc = extraction.extract_word(path)
-        self.assertEqual(doc.blocks[-1], extraction.TextBlock("24 people", "paragraph 3"))
-        self.assertIn("DOCX tables", doc.warnings[0])
+        self.assertEqual(doc.blocks[-2:], [extraction.TextBlock("24 people", "paragraph 3"),
+                                          extraction.TextBlock("24 students", "table 1, row 1")])
+        self.assertEqual(doc.warnings, [])
 
     def test_hwpx_sections_and_runs(self):
         path = self.root / "paper.hwpx"
@@ -51,6 +54,67 @@ class ReaderTests(unittest.TestCase):
         doc = extraction.extract_document(str(path))
         self.assertEqual([b.text for b in doc.blocks], ["\ud55c\uae00 2", "\ud55c\uae00 10"])
         self.assertIn("HWPX embedded images", doc.warnings[0])
+
+    def test_word_table_order_and_merged_cells(self):
+        path = self.root / "results.docx"
+        word = WordDocument()
+        word.add_paragraph("Before")
+        table = word.add_table(rows=2, cols=2)
+        table.cell(0, 0).merge(table.cell(0, 1)).text = "Participants"
+        table.cell(1, 0).text, table.cell(1, 1).text = "Group A", "24"
+        word.add_paragraph("After")
+        word.save(path)
+        blocks = extraction.extract_document(str(path)).blocks
+        self.assertEqual([b.text for b in blocks], ["Before", "Participants", "Group A | 24", "After"])
+        self.assertEqual(blocks[2].location, "table 1, row 2")
+
+    def test_skipped_nested_table_and_drawing_warn_without_losing_body(self):
+        word = WordDocument()
+        word.add_paragraph("Visible result")
+        cell = word.add_table(rows=1, cols=1).cell(0, 0)
+        cell.text = "Top-level value"
+        cell.add_table(rows=1, cols=1).cell(0, 0).text = "Nested detail"
+        pixel = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aaggAAAAASUVORK5CYII=")
+        word.add_picture(BytesIO(pixel))
+        path = self.root / "mixed.docx"
+        word.save(path)
+        document = extraction.extract_document(str(path))
+        self.assertEqual([b.text for b in document.blocks], ["Visible result", "Top-level value"])
+        self.assertTrue(any("Nested DOCX tables" in w for w in document.warnings))
+        self.assertTrue(any("images and charts" in w for w in document.warnings))
+
+    def test_image_only_pdf_and_searchable_text_layer(self):
+        from pypdf.generic import NumberObject
+        path = self.root / "scan.pdf"
+        writer = PdfWriter()
+        page = writer.add_blank_page(200, 200)
+        image = DecodedStreamObject()
+        for key, value in {"Type": "XObject", "Subtype": "Image", "ColorSpace": "DeviceGray"}.items():
+            image[NameObject("/" + key)] = NameObject("/" + value)
+        for key, value in {"Width": 2, "Height": 2, "BitsPerComponent": 8}.items():
+            image[NameObject("/" + key)] = NumberObject(value)
+        image.set_data(bytes([0, 255, 255, 0]))
+        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                                 NameObject("/Subtype"): NameObject("/Type1"),
+                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/XObject"): DictionaryObject({NameObject("/Scan"): writer._add_object(image)}),
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+        stream = DecodedStreamObject()
+        draw = b"q 100 0 0 100 0 0 cm /Scan Do Q\n"
+        stream.set_data(draw)
+        page[NameObject("/Contents")] = writer._add_object(stream)
+        writer.write(path)
+        with patch.object(ui, "load_local_model") as load:
+            with self.assertRaisesRegex(ValueError, "external OCR"):
+                ui.process_request(str(path), "news", self.root, {})
+            load.assert_not_called()
+        # Simulate the invisible, selectable text that external OCR software adds.
+        stream.set_data(draw + b"BT /F1 12 Tf 3 Tr 10 80 Td (24 students) Tj ET")
+        writer.write(path)
+        document = extraction.extract_document(str(path))
+        self.assertEqual(document.blocks, [extraction.TextBlock("24 students", "page 1")])
+        self.assertEqual(document.warnings, [])
 
     def test_pdf_page_numbers_and_scans(self):
         path = self.root / "paper.pdf"
@@ -87,6 +151,16 @@ class ReaderTests(unittest.TestCase):
         doc = extraction.extract_document("https://example.org/news")
         self.assertEqual((doc.title, [b.text for b in doc.blocks]), ("News", ["News", "24 people"]))
 
+    @patch("requests.get")
+    def test_article_with_divs_breaks_and_inline_formatting(self, get):
+        response = get.return_value.__enter__.return_value
+        response.headers = {"Content-Type": "text/html"}
+        response.iter_content.return_value = [
+            b"<main><div>Decem<b>ber</b> 10<br/>Floor 2</div><ul><li>8 to 10</li></ul>"
+            b"<div hidden>Ignore</div><aside>Menu</aside></main>"]
+        doc = extraction.extract_web("https://example.org")
+        self.assertEqual([b.text for b in doc.blocks], ["December 10", "Floor 2", "8 to 10"])
+
 
 class FakeTokenizer:
     def apply_chat_template(self, messages, **kwargs):
@@ -94,6 +168,21 @@ class FakeTokenizer:
 
 
 class PipelineTests(unittest.TestCase):
+    def test_many_blocks_need_few_template_calls(self):
+        tokenizer = MagicMock(wraps=FakeTokenizer())
+        blocks = [extraction.TextBlock("fact", str(i)) for i in range(200)]
+        chunks = processing.chunk_blocks(blocks, tokenizer, "general", 2048, 384)
+        self.assertEqual(chunks, ["\n\n".join(["fact"] * 200)])
+        self.assertLess(tokenizer.apply_chat_template.call_count, 15)
+
+    def test_mixed_short_and_long_blocks_preserve_order_and_fit(self):
+        tokenizer = FakeTokenizer()
+        texts = ["First", "한😀글" * 450, "Last"]
+        chunks = processing.chunk_blocks(
+            [extraction.TextBlock(s, str(i)) for i, s in enumerate(texts)], tokenizer, "news", 640, 100)
+        self.assertEqual("".join(chunks).replace("\n\n", ""), "".join(texts))
+        for chunk in chunks:
+            self.assertLessEqual(len(tokenizer.apply_chat_template(processing.build_messages(chunk, "news"))) + 100, 640)
     def test_chunking_preserves_final_text_and_budget(self):
         tokenizer = FakeTokenizer()
         blocks = [extraction.TextBlock("x" * 1800 + " Final finding", "page 1")]
@@ -139,7 +228,11 @@ class PipelineTests(unittest.TestCase):
         window = MagicMock()
         doc = extraction.Document("Paper", "paper.pdf", [extraction.TextBlock("Text", "page 1")], ["Empty page 2"])
         ui.show_result(window, doc, "Final paragraph")
-        self.assertIn("Empty page 2\n\nSummary\nFinal paragraph", window.insert.call_args.args[1])
+        displayed = window.insert.call_args.args[1]
+        self.assertIn("Empty page 2\n\nSummary\nFinal paragraph", displayed)
+        self.assertIn("no Korean syllables", displayed)
+        ui.show_result(window, doc, "요약 결과")
+        self.assertNotIn("Output language", window.insert.call_args.args[1])
 
 
 if __name__ == "__main__":

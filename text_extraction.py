@@ -68,7 +68,7 @@ def extract_web(url: str) -> Document:
     while the same fixture's footer text is absent.
     """
     import requests
-    from bs4 import BeautifulSoup
+    from bs4 import BeautifulSoup, Comment, NavigableString
 
     with requests.get(url, timeout=(5, 20), stream=True) as response:
         response.raise_for_status()
@@ -83,14 +83,39 @@ def extract_web(url: str) -> Document:
         # Respect explicit HTTP encodings and otherwise let the parser inspect the HTML.
         encoding = response.encoding if "charset=" in response.headers.get("Content-Type", "").lower() else None
     page = BeautifulSoup(bytes(data), "html.parser", from_encoding=encoding)
-    for tag in page.select("script, style, nav, footer, aside, noscript"):
+    for tag in page.select("script, style, nav, footer, aside, noscript, template, [hidden], [aria-hidden=true]"):
         tag.decompose()
     body = page.find("article") or page.find("main") or page.body or page
     heading = body.find("h1") or page.title
-    blocks = []
-    for i, node in enumerate(body.select("h1,h2,h3,h4,h5,h6,p"), 1):
-        if text := node.get_text(" ", strip=True):
-            blocks.append(TextBlock(text, f"paragraph {i}"))
+    # Keep inline runs together. Articles using divs, lists or line breaks
+    # still need paragraph boundaries even if they have no <p> elements.
+    paragraphs, fragments = [], []
+    def flush():
+        text = " ".join("".join(fragments).split())
+        if text:
+            paragraphs.append(text)
+        fragments.clear()
+
+    boundaries = {"p", "div", "section", "article", "li", "blockquote", "br",
+                  "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "th"}
+    # Explicit enter/leave events also work for deeply nested page markup.
+    stack = [(body, False)]
+    while stack:
+        node, leaving = stack.pop()
+        if leaving:
+            flush()
+            continue
+        if isinstance(node, Comment):
+            continue
+        if isinstance(node, NavigableString):
+            fragments.append(str(node))
+            continue
+        if node.name in boundaries:
+            flush()
+            stack.append((node, True))
+        stack.extend((child, False) for child in reversed(node.contents))
+    flush()
+    blocks = [TextBlock(text, f"paragraph {i}") for i, text in enumerate(paragraphs, 1)]
     return Document(heading.get_text(" ", strip=True) if heading else url, url, blocks, [])
 
 
@@ -114,29 +139,41 @@ def extract_pdf(path: Path) -> Document:
             if text:
                 blocks.append(TextBlock(text, location))
             else:
-                warnings.append(f"No readable text on {location}.")
+                warnings.append(f"No readable text on {location}. This page was skipped. Use external OCR if it contains a scan.")
     if not blocks:
-        raise ValueError("No readable PDF text. Scanned PDFs are not supported.")
+        raise ValueError("No readable PDF text. Scanned PDFs need external OCR. Import the searchable PDF after OCR.")
     return Document(path.name, str(path), blocks, warnings)
 
 
 def extract_word(path: Path) -> Document:
-    """Use python-docx to read DOCX body paragraphs in order.
-
-    Retain nonblank headings and paragraphs with their original paragraph
-    numbers. Document table and image limitations. Check a fixture containing
-    a heading, an empty paragraph and a final numerical result.
-    """
+    """Read body paragraphs and top-level table rows in document order."""
     from docx import Document as WordDocument
+    from docx.text.paragraph import Paragraph
 
     word = WordDocument(path)
-    blocks = [TextBlock(p.text.strip(), f"paragraph {i}")
-              for i, p in enumerate(word.paragraphs, 1) if p.text.strip()]
     warnings = []
-    if word.tables:
-        warnings.append("DOCX tables are not included in the extracted text.")
-    if word.inline_shapes:
+    if word.element.body.xpath(".//w:drawing | .//w:pict"):
         warnings.append("DOCX images and charts are not included in the extracted text.")
+    if word.element.body.xpath(".//w:tbl//w:tbl"):
+        warnings.append("Nested DOCX tables are not included in the extracted text.")
+    blocks = []
+    paragraph = table = 0
+    for item in word.iter_inner_content():
+        if isinstance(item, Paragraph):
+            paragraph += 1
+            if text := item.text.strip():
+                blocks.append(TextBlock(text, f"paragraph {paragraph}"))
+        else:
+            table += 1
+            for number, row in enumerate(item.rows, 1):
+                # A horizontally merged cell occurs at multiple grid positions.
+                cells, previous = [], None
+                for cell in row.cells:
+                    if cell._tc is not previous:
+                        cells.append(cell.text.strip())
+                    previous = cell._tc
+                if any(cells):
+                    blocks.append(TextBlock(" | ".join(cells), f"table {table}, row {number}"))
     return Document(path.name, str(path), blocks, warnings)
 
 
