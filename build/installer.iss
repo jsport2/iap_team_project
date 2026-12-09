@@ -32,8 +32,8 @@ Source: "..\dist\KananaDocumentNotes\*"; DestDir: "{app}"; Flags: ignoreversion 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
 begin
   if MaxProgress > 0 then
-    WizardForm.PageDescriptionLabel.Caption := Format('Installing Kanana Document Notes  %d%%',
-      [Round(100.0 * CurProgress / MaxProgress)]);
+    WizardForm.PageDescriptionLabel.Caption := 'Installing Kanana Document Notes  ' +
+      IntToStr(Integer((Int64(CurProgress) * 100) div MaxProgress)) + '%';
 end;
 
 function LocalPart(Name: String): Boolean;
