@@ -130,7 +130,7 @@ def summarize_document(document: Document, style: SummaryStyle,
     # Limit attention memory on consumer GPUs while still covering every block.
     if getattr(getattr(model, "device", None), "type", None) in {"cuda", "mps"}:
         limit = min(limit, 4096)
-    budget = min(384, max(1, limit // 5))
+    budget = min(2048 if style == "paper" else 1024, max(1, limit // 5))
     def generate_batch(passages, label):
         results = []
         total = len(passages)
